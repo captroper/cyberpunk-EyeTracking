@@ -23,3 +23,8 @@ Stage in a separate directory, inspect manifest, close game and back up exact fi
 5. Rollback: close game, restore backed-up files and scoped config, verify hashes and startup.
 
 Never use an old capture/log as proof of new changes. Do not publish proprietary game files, unrelated mods or full local configs/logs. Publish source and reviewed redistributable packages only.
+
+## Recovery automation
+Use scripts/scanner/Backup-KnownGood.ps1 to copy and verify the three exact installed components into a private backup directory and ZIP. The package is an overlay for the matching existing game/framework installation, not a standalone mod. Keep an independent copy. Do not publish the binary without checking embedded debug paths, linked dependency licenses and redistribution obligations; the upstream MIT license does not resolve every dependency's terms.
+
+Use scripts/scanner/Build-Isolated.ps1 with a new checkout directory. It defaults to the exact recovered source commit, VS2022 Community and historical Rust 1.93.0 MSVC, initializes recursive submodules, runs the original xtask build and reports the DLL hash. Scripts are reviewed but not yet executed on Windows. A differing hash is not by itself proof of behavioral mismatch. Record build output and then run desktop/VR test gates before deployment. No automatic deployment.

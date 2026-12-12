@@ -1,6 +1,6 @@
 # Project state — 2026-12-12
 
-**Status: user-reported working restored installation; source snapshots published; build provenance pending.** This documentation branch is based on fork main, NOT the verified scanner source. Do not tag this commit as a working 1.4.7 release. The fork is a derivative of dariulone/cyberpunk-vr-port (MIT). Retain upstream license and attribution.
+**Status: user-reported working restored installation; source snapshots published; build provenance pending.** The default branch is the documentation entry point, based on upstream 0.2.9; scanner/stable is the active 0.2.8.5 recovered source branch. Neither is a verified binary release. Do not tag this commit as a working 1.4.7 release. The fork is a derivative of dariulone/cyberpunk-vr-port (MIT). Retain upstream license and attribution.
 
 ## Goal
 Support world-space scanner targeting using eye tracking or a right-hand controller, with responsive visual alignment, useful target acquisition outside the former head-look box, readable entity-centered scanner panels, and ordinary menus/interaction preserved.
@@ -21,7 +21,8 @@ See baseline.json. Cyberpunk 2.5 (reported build 3.0.5813403), upstream port 0.2
 - [ ] Preserve the installed known-good DLL and matching scripts in a verified release or independent private backup, subject to redistribution review.
 - [x] Stage independent clones of enumerated changed/new source, review patches and publish recovered source. Full ignored files, build outputs and historical packages still require separate backup.
 - [x] Publish recovered source branches: [0.2.8.5](https://github.com/captroper/cyberpunk-EyeTracking/commit/29f68323fe9a2a825a1670dbbd8ae021797d59b3), [0.2.9](https://github.com/captroper/cyberpunk-EyeTracking/commit/229d291749f0700a6fa8cf2514950f899f307844). See [SOURCE_MAP.md](SOURCE_MAP.md).
-- [ ] Create pinned scanner/stable branch with actual recoverable native changes, matching Lua/Redscript, documented reproducible build, and verified installation package. Preserve experiment snapshots and migration separately.
+- [x] Create scanner/stable from the exact recovered 0.2.8.5 source snapshot and prepare isolated build procedure.
+- [ ] Run isolated build and validate resulting DLL/package; preserve experiment snapshots and migration separately.
 - [ ] Verify desktop startup and targeted VR tests; tag only validated source/package, with checksums. Confirm gameplay mod compatibility separately, especially FreeRunner 1.1.0/custom progression (not part of this fork).
 
 ## Open engineering questions

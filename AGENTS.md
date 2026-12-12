@@ -10,3 +10,6 @@ See `CONTRIBUTING.md` for repository layout, `cargo xtask` build entrypoints, an
 - A current shader validation album must never reuse pre-change eye captures. Store the current DLL/run identity with the images and leave a profile unverified when its weapon or attachment cannot be installed in the live fixture.
 - Restore simulator pose and controller bytes after every capture, release all inputs, and close the owned game before switching or deploying.
 
+# Scanner fork workflow
+
+Before changing scanner or eye-tracking code, read the project documentation on the fork's [main branch](https://github.com/captroper/cyberpunk-EyeTracking/tree/main/docs/scanner), especially [AGENTS.md](https://github.com/captroper/cyberpunk-EyeTracking/blob/main/docs/scanner/AGENTS.md), [PROJECT_STATE.md](https://github.com/captroper/cyberpunk-EyeTracking/blob/main/docs/scanner/PROJECT_STATE.md), and [SOURCE_MAP.md](https://github.com/captroper/cyberpunk-EyeTracking/blob/main/docs/scanner/SOURCE_MAP.md). The build-verified recovered source commit is 29f68323fe9a2a825a1670dbbd8ae021797d59b3; live validation of the newly compiled DLL remains pending. Main tracks upstream 0.2.9 plus documentation; do not merge it wholesale into this 0.2.8.5 branch. Keep documentation on main current alongside source changes.

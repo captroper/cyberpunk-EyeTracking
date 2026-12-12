@@ -1,0 +1,22 @@
+# Project state — 2026-12-12
+
+**Status: user-reported working restored installation; source recovery pending.** This documentation branch is based on fork main, NOT the verified scanner source. Do not tag this commit as a working 1.4.7 release. The fork is a derivative of dariulone/cyberpunk-vr-port (MIT). Retain upstream license and attribution.
+
+## Goal
+Support world-space scanner targeting using eye tracking or a right-hand controller, with responsive visual alignment, useful target acquisition outside the former head-look box, readable entity-centered scanner panels, and ordinary menus/interaction preserved.
+
+## Baseline
+See baseline.json. Cyberpunk 2.5 (reported build 3.0.5813403), upstream port 0.2.8.5, scanner 1.4.7 cleanup. Upstream base commit reported as 50d005d9b7ebc5b84e8a1c8892eef413eafcf67f; verify local ancestry before using it. CET 1.38.1 / RED4ext 1.31.1 reported. The installed port DLL and Lua were verified to match the legacy archive before the last successful VR test; Settings.reds also matched. The user subsequently restarted Steam Frame and reported everything working in game; no new per-file hashes or detailed test matrix were collected after that session.
+
+## Recovery checklist
+- [x] Restore original game/port and verify three legacy file hashes.
+- [x] Restore scanner settings section (not unrelated Mod Settings).
+- [x] Identify 72/36 FPS regression as runtime-reported 72 Hz; user resolved stuck headset performance mode by restarting headset.
+- [ ] Inventory all three local Git repositories (HEAD, upstream ancestry, submodules, branches, worktree changes, untracked files, build recipes).
+- [ ] Inventory saved scanner ZIPs and native DLL variants; compare archive contents to current installed files. Capture current post-test hashes and settings.
+- [ ] Make local independent backups including untracked files and submodule work. Review for secrets/third-party assets before publication.
+- [ ] Create pinned scanner/stable branch with actual recoverable native changes, matching Lua/Redscript, documented reproducible build, and verified installation package. Preserve experiment snapshots and migration separately.
+- [ ] Verify desktop startup and targeted VR tests; tag only validated source/package, with checksums. Confirm gameplay mod compatibility separately, especially FreeRunner 1.1.0/custom progression (not part of this fork).
+
+## Open engineering questions
+Exact native source revision of installed DLL, full native patch, packaged Lua and Redscript provenance, build invocation, current post-restart config values and exact archive ancestry are not yet recovered. The old log contained a transient VRLobbyActive nil error; it has not been established as the root cause of any persistent targeting failure. Do not patch on that evidence alone.

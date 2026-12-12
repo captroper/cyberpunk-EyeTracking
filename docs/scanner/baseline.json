@@ -1,0 +1,79 @@
+{
+  "schema_version": 1,
+  "status": "user_reported_working_source_recovery_pending",
+  "date": "2026-12-12",
+  "game": {
+    "version": "2.5",
+    "build": "3.0.5813403",
+    "evidence": "historical_report"
+  },
+  "port": {
+    "version": "0.2.8.5",
+    "upstream_commit_reported": "50d005d9b7ebc5b84e8a1c8892eef413eafcf67f",
+    "commit_verified_locally": false
+  },
+  "scanner": {
+    "version": "1.4.7-cleanup",
+    "evidence": "installed log marker and legacy matching hashes"
+  },
+  "installed_hashes_before_final_live_test": [
+    {
+      "path": "cyberpunkvrport/cyberpunkvrport.dll",
+      "sha256": "E6DDBA6249F82B8322021E4A911AC4A24F5CDF44D803193D590CD65B2DFDE224"
+    },
+    {
+      "path": "bin/x64/plugins/cyber_engine_tweaks/mods/VRInteractionPointer/init.lua",
+      "sha256": "F8591F69307FDB20DFBEDE1F33919F6F394B8EA80142CB17883AB4CE0254911E"
+    },
+    {
+      "path": "r6/scripts/VRInteractionPointer/Settings.reds",
+      "sha256": "4CE52A106B959DA9ACFC0B2C6B954D83BF03EDC3A29BBF45C8840A8275CA7406"
+    }
+  ],
+  "scanner_settings_restored": {
+    "mode": 2,
+    "biasX": 0,
+    "biasY": 0,
+    "anchorScanner": true,
+    "visualEnabled": true,
+    "gainY": 1,
+    "side": 1,
+    "eyeTracking": true,
+    "travelRange": 1.5,
+    "retentionDegrees": 6,
+    "gain": 6,
+    "showGazeReticle": false,
+    "wristOnly": false
+  },
+  "legacy_extra_settings_may_be_ignored": {
+    "eyeMenus": false,
+    "eyeSmoothMs": 10,
+    "refreshScanAim": true,
+    "worldStableAim": true,
+    "directionOnly": false,
+    "angularProjection": true,
+    "legacyReach": false,
+    "angularTestMode": 3,
+    "useOriginalScale": true,
+    "fixedScannerTest": false,
+    "projectionCalibration": 9,
+    "moveScanIndicators": true,
+    "scannerPose": false,
+    "reticleTargeting": true,
+    "diagnostics": true
+  },
+  "runtime": {
+    "expected_headset_hz": 90,
+    "expected_fps_without_fg": 90,
+    "expected_fps_with_fg": 45,
+    "framegen": "OFA + NVIDIA",
+    "dlss": "Performance",
+    "xr_framegen": 1,
+    "xr_framegen_pace": 1,
+    "xr_framegen_cadence_lock": 0,
+    "xr_fps_cap_legacy": 1,
+    "xr_fps_cap_diagnostic": 0,
+    "post_restart_values_verified": false
+  },
+  "release_ready": false
+}

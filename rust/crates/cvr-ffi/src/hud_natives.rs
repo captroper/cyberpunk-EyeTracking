@@ -214,6 +214,7 @@ fn entry_channel(name: u64, sniper_nest: bool) -> u32 {
     } else if name == entry_hash(b"camera_hud")
         || name == entry_hash(b"scanner")
         || name == entry_hash(b"scanner_details")
+        || name == entry_hash(b"quickhacks")
     {
         SURVEILLANCE
     } else if sniper_nest && name == entry_hash(b"briefing_sequence_player") {
@@ -265,7 +266,7 @@ fn level_up_place(r: Rect, root_w: f32, root_h: f32) -> Rect {
 }
 /// cvr::hud::NeedsSeparateWindow.
 fn needs_separate_window(name: u64) -> bool {
-    const NAMES: [&[u8]; 15] = [
+    const NAMES: [&[u8]; 16] = [
         b"new_phone",
         b"songbird_holocall",
         b"subtitles",
@@ -279,6 +280,9 @@ fn needs_separate_window(name: u64) -> bool {
         b"q304_imprint_active_indicator",
         b"briefing_sequence_player",
         b"scanner_details",
+        // This exact entry was confirmed as the quickhack controller root in 1.4.1.
+        // Its fullscreen layout is captured through the same engine-owned slot as scanner data.
+        b"quickhacks",
         b"camera_hud",
         b"scanner",
         b"hit marker",
@@ -1154,6 +1158,42 @@ unsafe fn entries(hud: usize) -> impl Iterator<Item = usize> {
     (0..size as usize).map(move |i| data + i * ENTRY_STRIDE)
 }
 
+/// Identify the live quickhack controller's actual HUD entry, without changing
+/// its placement, parent, visibility, capture flags or game-owned texture.
+fn trace_quickhack_entry(hud: usize) {
+    static LAST_ROOT: AtomicUsize = AtomicUsize::new(0);
+    let root = crate::mechanics::scanner_hud::quickhack_capture_root();
+    let ptr = root.instance as usize;
+    if hud == 0 || ptr == 0 || !active(ptr) || LAST_ROOT.load(Relaxed) == ptr { return; }
+    LAST_ROOT.store(ptr, Relaxed);
+    // Hold each ancestor alive across the entry scan. The game's own geometry
+    // walker uses the same weak-parent field.
+    let mut chain = vec![root];
+    for _ in 0..15 {
+        let p = chain.last().unwrap().instance as usize;
+        let parent = unsafe { lock_weak(p, WIDGET_PARENT) };
+        if parent.is_null() || chain.iter().any(|w| w.instance == parent.instance) { break; }
+        chain.push(parent);
+    }
+    let mut rows = Vec::new();
+    let mut matched = false;
+    // SAFETY: same live HUD layer and shared spawning lock as the normal capture.
+    unsafe {
+        let _lock = SharedLock::new(hud + HUD_LAYER_LOCK);
+        for e in entries(hud) {
+            let name: u64 = at(e, ENTRY_NAME);
+            let p: usize = at(e, ENTRY_ROOT_WIDGET);
+            let ancestor = chain.iter().position(|w| w.instance as usize == p);
+            matched |= ancestor.is_some();
+            rows.push((name, ancestor, at::<bool>(e, ENTRY_SEPARATE_WINDOW), at::<usize>(e, ENTRY_SLOT_TEXTURE) != 0, at::<usize>(e, ENTRY_SLOT_WIDGET) != 0));
+        }
+    }
+    log::write(&format!("[scanner-anchor] quickhack root: ancestors={} matching_entry={}\n", chain.len(), matched));
+    for (name, ancestor, separate, texture, slot) in rows {
+        log::write(&format!("[scanner-anchor] entry '{}' quickhack_ancestor={ancestor:?} separate={separate} texture={texture} slot={slot}\n", CName(name).text()));
+    }
+}
+
 /// The per-frame upkeep of the HUD roots; returns whether the interaction hub's loot plate is up.
 fn upkeep_roots(s: &mut State, hud: usize, g: &GameState) -> bool {
     let scanner_name = CName::hashed("scanner").0;
@@ -1698,6 +1738,7 @@ unsafe fn panel_update_untimed(root: Handle, mut loot_visible: bool) -> i32 {
             s.generation += 1;
         }
         let hud = l;
+        trace_quickhack_entry(hud);
         let root_width = root_size[0] as u32;
         let height = root_size[1] as u32;
         if root_width == 0 || height == 0 || root_width > 8192 || height > 8192 {
@@ -1807,7 +1848,7 @@ unsafe fn panel_update_untimed(root: Handle, mut loot_visible: bool) -> i32 {
                 let fitted = fit_aspect(rect, tw, th);
                 if fitted.width != rect.width || fitted.height != rect.height {
                     note_fit(name, rect, tw, th);
-                    if name == entry_hash(b"subtitles") {
+                    if name == entry_hash(b"subtitles") || name == entry_hash(b"quickhacks") {
                         rect = fitted;
                     }
                 }
@@ -1874,6 +1915,13 @@ unsafe fn panel_update_untimed(root: Handle, mut loot_visible: bool) -> i32 {
                     || has_visible_content(at::<usize>(e, ENTRY_ROOT_WIDGET), 0);
                 timing(4, now_qpc() - t_content);
                 if content {
+                    // Confirm an actual texture lease and valid geometry, not merely an entry flag.
+                    if name == entry_hash(b"quickhacks") {
+                        static QUICKHACK_CAPTURED: AtomicBool = AtomicBool::new(false);
+                        if !QUICKHACK_CAPTURED.swap(true, Relaxed) {
+                            log::write(&format!("[scanner-anchor] quickhacks captured channel={channel} texture={tw:.0}x{th:.0} rect=({:.1},{:.1},{:.1},{:.1}) canvas={}x{}\n", rect.x, rect.y, rect.width, rect.height, width, height));
+                        }
+                    }
                     snapshots[group].sprites.push(sprite);
                     timing(7, 1);
                     if quest_in_map {

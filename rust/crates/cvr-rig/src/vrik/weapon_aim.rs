@@ -170,13 +170,66 @@ const AIM_SCRIPTED_RAY: i32 = -4;
 const AIM_OPPOSITE: i32 = -5;
 const AIM_BAD_FRUSTUM: i32 = -6;
 
+// Scanner-only diagnostics, sampled at most twice per second across all hook calls.
+static SCANNER_DIAG_LAST: AtomicU64 = AtomicU64::new(0);
+static SCANNER_DIAG_HOOKS: AtomicU64 = AtomicU64::new(0);
+static SCANNER_DIAG_APPLIED: AtomicU64 = AtomicU64::new(0);
+static SCANNER_DIAG_REJECTED: AtomicU64 = AtomicU64::new(0);
+fn scanner_diag(status: i32, point: [f32; 3], dir: [f32; 3], before: [f32; 4], after: [f32; 4]) {
+    let now = unsafe { GetTickCount64() };
+    let last = SCANNER_DIAG_LAST.load(Ordering::Relaxed);
+    if now.wrapping_sub(last) >= 500 && SCANNER_DIAG_LAST.compare_exchange(last, now, Ordering::Relaxed, Ordering::Relaxed).is_ok() {
+        cvr_host::log!("[scanner-native] status={} hooks={} applied={} rejected={} point={:?} dir={:?} before={:?} after={:?}\n",
+            status, SCANNER_DIAG_HOOKS.load(Ordering::Relaxed), SCANNER_DIAG_APPLIED.load(Ordering::Relaxed), SCANNER_DIAG_REJECTED.load(Ordering::Relaxed), point, dir, before, after);
+    }
+}
+
+// Scanner-only cached orientation experiment. Store the exact original and written
+// quaternion; restore only for the same live state and owner, and only if unchanged.
+#[derive(Clone, Copy)]
+struct ScannerPoseReceipt {
+    state: usize,
+    player: usize,
+    entity: u64,
+    original: [f32; 4],
+    written: [f32; 4],
+}
+static SCANNER_POSE: Mutex<Option<ScannerPoseReceipt>> = Mutex::new(None);
+static SCANNER_POSE_LOG: AtomicU64 = AtomicU64::new(0);
+static SCANNER_POSE_RESTORES: AtomicU64 = AtomicU64::new(0);
+unsafe fn restore_scanner_pose(state: usize) {
+    if state == 0 { return; }
+    if let Ok(mut receipt) = SCANNER_POSE.lock() {
+        if let Some(r) = *receipt {
+            if r.state != state { return; }
+            *receipt = None;
+            if unsafe { rd::<usize>(state) == r.player && rd::<u64>(state + 8) == r.entity } {
+                let at = state + TARGETING_CAMERA_TRANSFORM + 16;
+                if unsafe { rd::<[f32; 4]>(at) } == r.written {
+                    unsafe { wr(at, r.original); }
+                    SCANNER_POSE_RESTORES.fetch_add(1, Ordering::Relaxed);
+                }
+            }
+        }
+    }
+}
 // ---- TARGETING UPDATE @0x19C75C, per frame (this = rcx) ----
 #[no_mangle]
 pub unsafe extern "C" fn Hooked_WaTargetingUpdate(rcx: usize, rdx: usize, r8: usize, r9: usize) -> usize {
     // SAFETY (whole body): the engine's original, the targeting state it just refreshed, C++ services.
     unsafe {
         let original: Fn4 = core::mem::transmute::<*mut c_void, Fn4>(TARGETING_ORIG);
+        restore_scanner_pose(rcx);
         let result = original(rcx, rdx, r8, r9);
+        if let Some((point, _)) = super::reach::scanner_aim_point() {
+            SCANNER_DIAG_HOOKS.fetch_add(1, Ordering::Relaxed);
+            let status = if cvr_cpp_remote_cam_on() || cvr_cpp_device_cam_active() { -30 }
+                else if cvr_cpp_menu_mode() != 0 || cvr_cpp_vrui_captures_input() || !super::xr_calls::session_running() { -20 }
+                else if cvr_roomscale_player_identity() == 0 { -21 }
+                else if read::<u64>(cvr_roomscale_player_identity() + 0x48).is_none() { -22 }
+                else { 0 };
+            if status != 0 { scanner_diag(status, point, [0.0; 3], [0.0; 4], [0.0; 4]); }
+        }
         if cvr_cpp_remote_cam_on()
             && cvr_cpp_takeover_entity_id() != 0
             && cvr_cpp_device_cam_active()
@@ -204,12 +257,37 @@ pub unsafe extern "C" fn Hooked_WaTargetingUpdate(rcx: usize, rdx: usize, r8: us
                     let mut smart_state = 0;
                     let smart_at = super::provider::SMART_WEAPON_STAMP_MS.load(Ordering::Relaxed);
                     let now = windows_sys::Win32::System::SystemInformation::GetTickCount64();
-                    if CyberpunkVR_SmartLockBarrel.load(Ordering::Relaxed) != 0 && smart_at != 0 && now.wrapping_sub(smart_at) < 250 {
+                    // Scanner requests take precedence only while renewed by the scanner Lua client.
+                    let scan_point = if !cvr_cpp_remote_cam_on() && !cvr_cpp_device_cam_active() {
+                        super::reach::scanner_aim_point()
+                    } else { None };
+                    if let Some((point, pose_override)) = scan_point {
+                        let mut status = AIM_NOT_PLAYER;
+                        let mut dir = [0.0; 3];
+                        let mut before = [0.0; 4];
+                        let mut after = [0.0; 4];
+                        if targeting_owned(rcx, player, entity) {
+                            let pose: [f32; 8] = rd(rcx + TARGETING_CAMERA_TRANSFORM);
+                            before = rd(rcx + TARGETING_DEFAULT_FORWARD);
+                            let delta = [point[0]-pose[0], point[1]-pose[1], point[2]-pose[2]];
+                            let n = sqrt(delta[0]*delta[0]+delta[1]*delta[1]+delta[2]*delta[2]);
+                            status = AIM_BAD_INPUT;
+                            if n.is_finite() && n > 0.001 {
+                                dir = [delta[0]/n, delta[1]/n, delta[2]/n];
+                                status = aim_targeting_along(rcx, player, entity, &dir, pose_override);
+                                centered = status == AIM_APPLIED;
+                            }
+                            after = rd(rcx + TARGETING_DEFAULT_FORWARD);
+                        }
+                        if centered { SCANNER_DIAG_APPLIED.fetch_add(1, Ordering::Relaxed); }
+                        else { SCANNER_DIAG_REJECTED.fetch_add(1, Ordering::Relaxed); }
+                        scanner_diag(status, point, dir, before, after);
+                    } else if CyberpunkVR_SmartLockBarrel.load(Ordering::Relaxed) != 0 && smart_at != 0 && now.wrapping_sub(smart_at) < 250 {
                         let q = super::provider::muzzle_q();
                         smart_state = 2;
                         if q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3] > 0.5 {
                             let barrel = [2.0 * (q[0] * q[1] - q[2] * q[3]), 1.0 - 2.0 * (q[0] * q[0] + q[2] * q[2]), 2.0 * (q[1] * q[2] + q[0] * q[3])];
-                            let along = aim_targeting_along(rcx, player, entity, &barrel);
+                            let along = aim_targeting_along(rcx, player, entity, &barrel, false);
                             smart_state = along;
                             centered = along == AIM_APPLIED;
                             if centered {
@@ -310,7 +388,7 @@ unsafe fn center_head_gaze(state: usize, player: usize, entity: u64, tangent_y: 
 /// targeting frustum point down the barrel. Only directions move: the origin stays the camera's. The frustum turns by the
 /// shortest arc from the camera ray to the barrel about the camera position, so the targets the barrel points at
 /// survive broadphase even when the head looks elsewhere. An AimAlong code.
-unsafe fn aim_targeting_along(state: usize, player: usize, entity: u64, barrel: &[f32; 3]) -> i32 {
+unsafe fn aim_targeting_along(state: usize, player: usize, entity: u64, barrel: &[f32; 3], pose_override: bool) -> i32 {
     if state == 0 || player == 0 || entity == 0 {
         return AIM_BAD_INPUT;
     }
@@ -399,6 +477,37 @@ unsafe fn aim_targeting_along(state: usize, player: usize, entity: u64, barrel: 
                     || prev_barrel.is_some_and(|pb| is_source_cache_forward(&cached, &pb, old[3]));
                 if valid {
                     let _ = cvr_engine::code::write(cached_at, forward);
+                }
+            }
+        }
+        if pose_override {
+            // Compose shortest-arc world rotation q with the normalized camera quaternion.
+            let mut turned = [
+                q[3]*x + q[0]*w + q[1]*z - q[2]*y,
+                q[3]*y - q[0]*z + q[1]*w + q[2]*x,
+                q[3]*z + q[0]*y - q[1]*x + q[2]*w,
+                q[3]*w - q[0]*x - q[1]*y - q[2]*z,
+            ];
+            let norm = sqrt(turned.iter().map(|v| v*v).sum::<f32>());
+            if norm.is_finite() && norm > 0.5 && norm < 1.5 {
+                for v in &mut turned { *v /= norm; }
+                let (tx,ty,tz,tw) = (turned[0],turned[1],turned[2],turned[3]);
+                let check = [2.0*(tx*ty-tz*tw), 1.0-2.0*(tx*tx+tz*tz), 2.0*(ty*tz+tx*tw)];
+                let alignment = check[0]*b[0]+check[1]*b[1]+check[2]*b[2];
+                if alignment > 0.9999 {
+                    if let Ok(mut receipt) = SCANNER_POSE.lock() {
+                        let original = [pose[4], pose[5], pose[6], pose[7]];
+                        let at = state + TARGETING_CAMERA_TRANSFORM + 16;
+                        if rd::<[f32; 4]>(at) == original {
+                            wr(at, turned);
+                            *receipt = Some(ScannerPoseReceipt { state, player, entity, original, written: turned });
+                            let now = GetTickCount64();
+                            let last = SCANNER_POSE_LOG.load(Ordering::Relaxed);
+                            if now.wrapping_sub(last) >= 500 && SCANNER_POSE_LOG.compare_exchange(last, now, Ordering::Relaxed, Ordering::Relaxed).is_ok() {
+                                cvr_host::log!("[scanner-native] pose_override=true original={:?} written={:?} readback={:?} alignment={} restores={}\n", original, turned, rd::<[f32; 4]>(at), alignment, SCANNER_POSE_RESTORES.load(Ordering::Relaxed));
+                            }
+                        }
+                    }
                 }
             }
         }

@@ -347,6 +347,7 @@ pub(super) struct Menu {
     pub beams: [Surf; 2],
     pub section: Option<String>,
     pub hands: [HandP; 2],
+    pub(super) eye_pointer: super::eye_pointer::State,
     pub buttons: Vec<BtnRef>,
     pub views: Vec<(String, MView)>,
     pub hovered: Vec<BtnRef>,

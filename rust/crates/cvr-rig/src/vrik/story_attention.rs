@@ -128,6 +128,7 @@ extern "C" {
     fn cvr_cpp_menu_mode() -> i32;
     fn cvr_cpp_vrui_captures_input() -> bool;
     fn cvr_cpp_device_cam_active() -> bool;
+    fn cvr_cpp_remote_cam_on() -> bool;
     fn cvr_cpp_gaze_tangent_y() -> f32;
     /// cvr::reach::AimPoint: the point the hand reaches for, while the script gives one (src/Natives/Reach.cpp).
     fn cvr_cpp_reach_aim_point(point: *mut f32) -> bool;
@@ -283,6 +284,26 @@ fn tilt_gaze_pitch(transform: &mut [f32; 8], tangent_y: f32) -> bool {
     true
 }
 
+// Scanner-specific diagnostics, independent of the global runtime-diagnostics flag.
+static SCANNER_LOOKAT_CALLS: AtomicU64 = AtomicU64::new(0);
+static SCANNER_LOOKAT_APPLIED: AtomicU64 = AtomicU64::new(0);
+static SCANNER_LOOKAT_LAST_LOG: AtomicU64 = AtomicU64::new(0);
+
+fn scanner_lookat_diag(point: [f32; 3], before: [f32; 8], after: [f32; 8], applied: bool) {
+    let calls = SCANNER_LOOKAT_CALLS.fetch_add(1, Ordering::Relaxed) + 1;
+    if applied {
+        SCANNER_LOOKAT_APPLIED.fetch_add(1, Ordering::Relaxed);
+    }
+    let now = now_ms();
+    let last = SCANNER_LOOKAT_LAST_LOG.load(Ordering::Relaxed);
+    if (last == 0 || now.wrapping_sub(last) >= 500)
+        && SCANNER_LOOKAT_LAST_LOG.compare_exchange(last, now, Ordering::Relaxed, Ordering::Relaxed).is_ok()
+    {
+        cvr_host::log!("[scanner-lookat] applied={} calls={} total_applied={} point={:?} before={:?} after={:?}\n",
+            applied, calls, SCANNER_LOOKAT_APPLIED.load(Ordering::Relaxed), point, before, after);
+    }
+}
+
 /// The thunk's call: rcx = rbx (the targeting user's state), rdx = the look-at ray [rbp-70h] (Vector4 + Quaternion).
 #[no_mangle]
 pub unsafe extern "C" fn CvrStoryAttentionAfter(user: usize, transform: *mut f32) {
@@ -319,6 +340,19 @@ pub unsafe extern "C" fn CvrStoryAttentionAfter(user: usize, transform: *mut f32
         }
         if !is_local_player {
             return;
+        }
+        // The scanner and broadphase must consume the same world-space request.
+        // Preserve scripted attention above, local-player ownership, camera guards,
+        // and ordinary reach below; do not move the rendered camera.
+        if on_foot_gameplay && !cvr_cpp_remote_cam_on() {
+            if let Some((scanner_point, _pose)) = super::reach::scanner_aim_point() {
+                let before = *t;
+                let applied = turn_toward(t, &scanner_point);
+                scanner_lookat_diag(scanner_point, before, *t, applied);
+                if applied {
+                    return;
+                }
+            }
         }
         if reaching {
             if turn_toward(t, &point) {

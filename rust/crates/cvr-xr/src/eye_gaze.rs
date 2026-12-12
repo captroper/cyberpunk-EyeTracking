@@ -659,6 +659,19 @@ fn sample_openxr_at(session: u64, view_space: u64, display_time: i64, sync_ok: b
     st.publish(sample_valid, duplicate_sample);
 }
 
+/// Fresh, real OpenXR gaze direction in VIEW space. Independent of rendering/foveation.
+/// Reject test injection, invalid samples and stale runtime data.
+pub fn interaction_direction() -> Option<[f32; 3]> {
+    let s = snapshot();
+    let now = qpc_now_us();
+    if !s.sample_valid || s.test_active || s.sample_us == 0 || now < s.sample_us || now - s.sample_us > 150_000 {
+        return None;
+    }
+    let n = s.dir.iter().map(|v| v * v).sum::<f32>().sqrt();
+    if !n.is_finite() || n < 0.001 || s.dir[2] >= -0.01 { return None; }
+    Some(s.dir.map(|v| v / n))
+}
+
 /// Reads the latest published OpenXR eye-gaze snapshot.
 pub fn snapshot() -> XrGazeSnapshot {
     let guard = SNAPSHOT_LOCK.lock();

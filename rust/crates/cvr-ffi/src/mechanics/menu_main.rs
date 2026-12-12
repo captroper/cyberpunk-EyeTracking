@@ -1139,6 +1139,7 @@ pub(super) fn open(m: &mut Menu, cam: Option<Cam>, initial: Option<&str>) -> boo
 }
 pub(super) fn close(m: &mut Menu) {
     m.column_action = None;
+    m.eye_pointer = super::eye_pointer::State::default();
     if !m.open {
         return;
     }
@@ -1445,6 +1446,44 @@ fn busy_with(p: &HandP, by: &str) -> bool {
     p.drag_by == Some(by) || p.pend.as_ref().is_some_and(|g| g.by == by) || p.scroll.as_ref().is_some_and(|s| s.1 == by)
 }
 fn pointers(m: &mut Menu, cam: &Cam, c: V3, r: V3, u: V3) {
+    let gaze_on = m.eye_pointer.wants_gaze() && !matches!(m.section.as_deref(), Some("map" | "game_settings"));
+    if gaze_on != m.eye_pointer.active {
+        for hand in 1..=2 {
+            finish(m, hand, "finger", true);
+            finish(m, hand, "trigger", true);
+            m.hands[hand-1].stick.cancel();
+            m.hands[hand-1].last_d = None;
+            m.hands[hand-1].state = "idle";
+            // A held trigger must be released before hand control resumes.
+            m.hands[hand-1].trig = true;
+        }
+        m.eye_pointer = super::eye_pointer::State::default();
+        m.eye_pointer.active = gaze_on;
+    }
+    if gaze_on {
+        let hit = m.eye_pointer.ray().and_then(|ray| super::eye_pointer::intersect(ray,c,r,u,W,H));
+        let fire = m.eye_pointer.confirm(hit.is_some());
+        for i in 0..2 {
+            set_cursor(m,i,0.0,0.0,40.0,k::CYAN,0.0);
+            beam(m,i,false,[0.0;3],[0.0;3],0.0,cam);
+        }
+        let mut hover = Vec::new();
+        if let Some((x,y,_)) = hit {
+            let (x,y) = (x*CW,y*CH);
+            let b = button_at(m,x,y);
+            set_cursor(m,1,x,y,22.0,k::YELLOW,1.0);
+            if let Some(bb) = b.clone() { hover.push(bb); }
+            if fire && b.is_some() {
+                press(m,b,2,x,y,"trigger",None);
+                finish(m,2,"trigger",false);
+                if !m.open { return; }
+                // A click can rebuild the menu; never repaint stale button references.
+                hover = button_at(m,x,y).into_iter().collect();
+            }
+        }
+        update_pointer_hover(m,hover);
+        return;
+    }
     // the body's pose not written (VRIK suspended for a scene): the pointers from the controllers about the game's camera
     let scene = if sp::view_world().is_none() { super::menu_bits::active_camera() } else { None };
     cvr_rig::vrik::vr_menu::set_scene_camera(scene.map(|(p, q)| ([p[0] as f32, p[1] as f32, p[2] as f32], q.map(|v| v as f32))));
@@ -1589,6 +1628,12 @@ fn pointers(m: &mut Menu, cam: &Cam, c: V3, r: V3, u: V3) {
         }
         beam(m, hand - 1, ray_on, [f(origin[0]), f(origin[1]), f(origin[2])], [f(hit[0]), f(hit[1]), f(hit[2])], f(ray[2]), cam);
     }
+    update_pointer_hover(m, hover);
+}
+fn update_pointer_hover(m: &mut Menu, mut hover: Vec<BtnRef>) {
+    let add_hover = |hover: &mut Vec<BtnRef>, b: &BtnRef| {
+        if !hover.iter().any(|h| Rc::ptr_eq(h, b)) { hover.push(b.clone()); }
+    };
     // the tour's hovered button stays hovered while its step lasts (the pointers above would let it go next frame)
     let held = TOUR_HOVER.with(|t| t.borrow().clone());
     if let Some(key) = held {

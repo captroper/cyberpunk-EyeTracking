@@ -3,7 +3,7 @@
 //! Seven movable pieces -- 0 the scanner frame (scannerGameController), 1 the details panel
 //! (scannerDetailsGameController), 2 the quickhack list (QuickhacksListGameController), 3 the hint line
 //! (ScannerHintInkGameController), and three children of the quickhack panel: 4 top_panel (the cyberdeck's memory),
-//! 5 left_panel (the script list), 6 right_panel (the description). Each controller's root is registered as it
+//! 5 left_panel (the script list), 6 network_scan (the selected quickhack name and status). Each movable widget is registered as it
 //! initialises and again on the hooks that rebuild it, and gets the plugin's slot (VRScannerSlotGet: x, y, scale) as a
 //! render transform about its middle, the scale halved in a braindance; a slot scale of 1 leaves the authored one.
 //! The quickhack panel's key hints (input_container) and the details panel's tab hints are hidden. The selected
@@ -42,6 +42,8 @@ const YELLOW: [f64; 3] = [1.119, 0.844, 0.257];
 #[derive(Default)]
 struct Scan {
     roots: [Option<WeakHandle>; PIECES],
+    // Target-name sibling of the memory panel; moved by the same additional offset.
+    memory_mate: Option<WeakHandle>,
     /// The quickhack panel: the editor's input listener.
     panel: Option<WeakHandle>,
     editing: bool,
@@ -67,6 +69,10 @@ fn lock(w: &Option<WeakHandle>) -> Handle {
 }
 fn root(idx: usize) -> Handle {
     with(|s| lock(&s.roots[idx]))
+}
+/// Read-only handle for HUD capture routing diagnostics, on the game thread.
+pub(crate) fn quickhack_capture_root() -> Handle {
+    root(2)
 }
 fn name_hash(n: &str) -> u64 {
     CName::hashed(n).0
@@ -104,15 +110,29 @@ fn apply(idx: usize, w: &Handle) {
         scale *= 0.5;
     }
     ink::v2(w, "SetRenderTransformPivot", 0.5, 0.5);
-    ink::v2(w, "SetTranslation", slot(idx, 0), slot(idx, 1));
+    // The asset already positions these two widgets with nonzero translations.
+    // Keep the authored translation and treat their slot values as additional offsets.
+    let base_y = match (idx, widget_name(w)) {
+        (4, n) if n == name_hash("scanner_container") => -482.0,
+        (6, n) if n == name_hash("network_scan") => 1700.0,
+        _ => 0.0,
+    };
+    ink::v2(w, "SetTranslation", slot(idx, 0), base_y + slot(idx, 1));
     // a slot scale of 1 means "do not touch it": the quickhack panel is halved in its asset
     if (scale - 1.0).abs() > 0.001 {
         ink::v2(w, "SetScale", scale, scale);
     }
 }
+fn apply_piece(idx: usize) {
+    apply(idx, &root(idx));
+    if idx == 4 {
+        let mate = with(|s| lock(&s.memory_mate));
+        apply(idx, &mate);
+    }
+}
 fn apply_all() {
     for idx in 0..PIECES {
-        apply(idx, &root(idx));
+        apply_piece(idx);
     }
 }
 /// VRPortScannerRegister: the piece's root kept (when its owner is the player) and laid out.
@@ -121,7 +141,7 @@ fn register(idx: usize, owner: &Handle, w: &Handle) {
         return;
     }
     with(|s| s.roots[idx] = Some(WeakHandle::from_handle(w)));
-    apply(idx, w);
+    apply_piece(idx);
 }
 fn register_own_root(idx: usize, ctrl: &Handle) {
     register(idx, &player_of(ctrl), &rt::obj(ctrl, "GetRootWidget", &[]));
@@ -134,9 +154,21 @@ fn register_panels(ctrl: &Handle) {
     }
     let owner = player_of(ctrl);
     let child = |n: &str| rt::obj(&r, "GetWidget", &[A::Name(name_hash(n))]);
+    // The earlier right_panel is empty in the modified quickhack asset. The visible
+    // name/status block is nested in network_scan, which is itself a direct canvas child.
+    let mate = child("scanner_container");
+    let network = child("network_scan");
+    if !owner.is_null() {
+        with(|s| s.memory_mate = if mate.is_null() { None } else { Some(WeakHandle::from_handle(&mate)) });
+    }
     register(4, &owner, &child("top_panel"));
     register(5, &owner, &child("left_panel"));
-    register(6, &owner, &child("right_panel"));
+    register(6, &owner, &network);
+    static REPORTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !owner.is_null() && !mate.is_null() && !network.is_null()
+        && !REPORTED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+        log!("[scanner-layout] native compact widgets: RAM mate scanner_container, description network_scan; offsets=({:.1},{:.1}) / ({:.1},{:.1})\n", slot(4, 0), slot(4, 1), slot(6, 0), slot(6, 1));
+    }
     let hints = child("input_container");
     if !hints.is_null() {
         ink::visible(&hints, false);
@@ -150,9 +182,25 @@ fn schedule_reapply() {
 fn frame_root(call: &mut Call) {
     register_own_root(0, &call.this());
 }
+// The full root is the compositor's captured window. Move the visible contents
+// inside it instead, so the crop origin does not follow the user's translation.
+fn register_details(ctrl: &Handle) {
+    let r = rt::obj(ctrl, "GetRootCompoundWidget", &[]);
+    if r.is_null() {
+        return;
+    }
+    let panel = rt::obj(&r, "GetWidget", &[A::Name(name_hash("scanning"))]);
+    let owner = player_of(ctrl);
+    register(1, &owner, &panel);
+    static REPORTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !owner.is_null() && !panel.is_null()
+        && !REPORTED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+        log!("[scanner-layout] native compact data child scanning; offset=({:.1},{:.1})\n", slot(1, 0), slot(1, 1));
+    }
+}
 fn details_init(call: &mut Call) {
     let c = call.this();
-    register_own_root(1, &c);
+    register_details(&c);
     // the scanner's key hints name keys a headset does not have: both halves hidden
     for f in ["m_changeTabButtonHints", "m_changeTabInlineHint"] {
         if let Ok(w) = super::world_touch::widget_ref(&c, f) {
@@ -304,6 +352,10 @@ fn highlight(editing: bool) {
         if !r.is_null() {
             ink::opacity(&r, if !editing || idx == active { 1.0 } else { 0.15 });
         }
+    }
+    let mate = with(|s| lock(&s.memory_mate));
+    if !mate.is_null() {
+        ink::opacity(&mate, if !editing || active == 4 { 1.0 } else { 0.15 });
     }
 }
 fn listen(panel: &Handle, names: &[&str], on: bool) {
@@ -486,7 +538,7 @@ fn editor_action(panel: &Handle, action: *const c_void, consumer: *const c_void,
         return Some(false);
     }
     super::belt::native::<i32>("VRScannerSlotSet", &[Value::Int32(idx as i32), Value::Float(x as f32), Value::Float(y as f32), Value::Float(scale as f32)]);
-    apply(idx, &root(idx));
+    apply_piece(idx);
     Some(true)
 }
 /// QuickhacksListGameController.OnAction: the editor's actions to the editor; the panel mute while it is up.
@@ -506,7 +558,7 @@ fn panel_action(call: &mut Call) {
 fn scanned_changed(call: &mut Call) {
     let c = call.this();
     let scanning = call.arg_u64(0) != 0;
-    register_own_root(1, &c);
+    register_details(&c);
     let panel = with(|s| lock(&s.panel));
     if scanning {
         if !with(|s| s.listening) && !panel.is_null() {

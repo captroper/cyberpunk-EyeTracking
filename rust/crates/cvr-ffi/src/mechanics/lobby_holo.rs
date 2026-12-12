@@ -456,6 +456,7 @@ pub(super) struct Holo {
     stack: Vec<PanelRef>,
     leaving: Vec<PanelRef>,
     pub hands: [HandS; 2],
+    eye_pointer: super::eye_pointer::State,
     captured: bool,
     texts: Texts,
     preview: Option<Preview>,
@@ -473,6 +474,7 @@ impl Default for Holo {
             stack: Vec::new(),
             leaving: Vec::new(),
             hands: Default::default(),
+            eye_pointer: Default::default(),
             captured: false,
             texts: Texts { back: "BACK".into() },
             preview: None,
@@ -1540,12 +1542,31 @@ fn gesture(l: &mut Lobby, hand: usize, pr: &PanelRef, t: &Touch, hh: Option<Hit>
     l.holo.hands[hand].down = Some(d);
 }
 fn pointers(l: &mut Lobby) {
+    let gaze_on = l.holo.eye_pointer.wants_gaze();
+    if gaze_on != l.holo.eye_pointer.active {
+        for hand in 0..2 { release(l,hand,false); }
+        l.holo.hands = Default::default();
+        for h in &mut l.holo.hands { h.wait_release = true; }
+        l.holo.eye_pointer = Default::default();
+        l.holo.eye_pointer.active = gaze_on;
+    }
+    let gaze = if gaze_on { l.holo.eye_pointer.ray() } else { None };
     let mut seen: [Option<(PanelRef, Touch)>; 2] = [None, None];
     let stack = l.holo.stack.clone();
     for pr in &stack {
         let (ok, ts, slot) = {
             let p = pr.borrow();
-            (p.ready && p.alpha > 0.4 && (!p.window || p.grow >= 1.0), if p.ready && p.alpha > 0.4 && (!p.window || p.grow >= 1.0) { touches(&p) } else { [None, None] }, p.slot)
+            let ready = p.ready && p.alpha > 0.4 && (!p.window || p.grow >= 1.0);
+            let ts = if !ready { [None,None] } else if gaze_on {
+                let t = gaze.and_then(|ray| {
+                    let f = &p.frame;
+                    let (x,y,len) = super::eye_pointer::intersect(ray,f.c,f.r,f.u,f.w,f.h)?;
+                    let lay = p.lay();
+                    Some(Touch { x:x*lay.cw, y:y*lay.ch, tip:false, depth:0.0, trigger:0.0, len, origin:None, hit:None })
+                });
+                [None,t]
+            } else { touches(&p) };
+            (ready,ts,p.slot)
         };
         if !ok {
             continue;
@@ -1554,18 +1575,29 @@ fn pointers(l: &mut Lobby) {
             let Some(t) = t else { continue };
             let better = match &seen[hand] {
                 None => true,
-                Some((bp, bt)) => (t.tip && !bt.tip) || (t.tip == bt.tip && slot.abs() < bp.borrow().slot.abs()),
+                Some((bp, bt)) => if gaze_on { t.len < bt.len } else { (t.tip && !bt.tip) || (t.tip == bt.tip && slot.abs() < bp.borrow().slot.abs()) },
             };
             if better {
                 seen[hand] = Some((pr.clone(), t));
             }
         }
     }
+    let fire = gaze_on && l.holo.eye_pointer.confirm(seen[1].is_some());
     let mut hovers: Vec<(PanelRef, Option<Hit>)> = Vec::new();
     for hand in 0..2 {
         if let Some((pr, t)) = &seen[hand] {
             let mut hh = hit_at(&pr.borrow(), t.x, t.y);
-            gesture(l, hand, pr, t, hh.clone());
+            if gaze_on {
+                if fire && hand == 1 && hh.is_some() {
+                    l.holo.hands[hand].wait_release = false;
+                    let tap = Touch { x:t.x,y:t.y,tip:false,depth:0.0,trigger:1.0,len:t.len,origin:None,hit:None };
+                    gesture(l,hand,pr,&tap,hh.clone());
+                    release(l,hand,true);
+                    // Selection may have closed the entire lobby menu.
+                    if l.holo.anchor.is_none() { return; }
+                    hh = if l.holo.stack.iter().any(|p| Rc::ptr_eq(p,pr)) { hit_at(&pr.borrow(),t.x,t.y) } else { None };
+                }
+            } else { gesture(l, hand, pr, t, hh.clone()); }
             if l.holo.hands[hand].down.as_ref().is_some_and(|d| d.dragging) {
                 hh = None;
             }
@@ -1591,11 +1623,11 @@ fn pointers(l: &mut Lobby) {
             (l.holo.hands[hand].over, l.holo.hands[hand].at) = (None, None);
         }
     }
-    capture(&mut l.holo, seen[0].is_some() || seen[1].is_some());
+    capture(&mut l.holo, gaze_on || seen[0].is_some() || seen[1].is_some());
     let eye = sp::native::<[f32; 4]>("VRViewWorldPos", &[]).map(|v| [f64::from(v[0]), f64::from(v[1]), f64::from(v[2])]);
     for hand in 0..2 {
         let t = seen[hand].as_ref().map(|s| &s.1);
-        let show = eye.is_some() && t.is_some_and(|t| !t.tip);
+        let show = !gaze_on && eye.is_some() && t.is_some_and(|t| !t.tip);
         l.holo.beams.set(hand + 1, show, t.and_then(|t| t.origin), t.and_then(|t| t.hit), eye);
         if super::reload_reach::on() {
             super::reload_reach::ray_sample(hand, t.and_then(|t| t.origin), t.and_then(|t| t.hit), eye);
@@ -1815,6 +1847,7 @@ pub(super) fn close(l: &mut Lobby) {
     l.holo.leaving.clear();
     (l.holo.anchor, l.holo.preview, l.holo.closing, l.holo.board) = (None, None, None, None);
     l.holo.hands = Default::default();
+    l.holo.eye_pointer = Default::default();
 }
 pub(super) fn update(l: &mut Lobby, dt: f64) {
     l.holo.time += dt;

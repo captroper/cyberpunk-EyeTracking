@@ -67,7 +67,7 @@ static FOUND: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new
 static FOUND_PENDING: Mutex<Option<String>> = Mutex::new(None);
 
 /// The HUD controllers whose roots get a crop of their own.
-const PHONE_CLASSES: [&str; 13] = [
+const PHONE_CLASSES: [&str; 14] = [
     "NewHudPhoneGameController",
     "HudPhoneGameController",
     "HotkeysWidgetController",
@@ -76,6 +76,7 @@ const PHONE_CLASSES: [&str; 13] = [
     "gameuiPanzerHUDGameController",
     "gameuiBriefingGameController",
     "scannerDetailsGameController",
+    "QuickhacksListGameController",
     "hudCameraController",
     "hudSniperNestController",
     "gameuiScannerGameController",

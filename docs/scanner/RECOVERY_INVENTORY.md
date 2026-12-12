@@ -61,3 +61,6 @@ Backup DLLs: legacy 43,029,504 bytes E6DDBA6249F82B8322021E4A911AC4A24F5CDF44D80
 
 ## Recovery workflow
 Stage only enumerated modified/new source and two known-good installed scripts in independent local clones using scripts/scanner/Stage-Recovery.ps1. Review staged/committed source for secrets and third-party code before pushing. No game changes. The 0.2.9 scripts and archive contents are not yet reviewed or imported. Do not treat package paths as verified release integration until packaging is inspected.
+
+## Published recovery
+Both commits published and verified remotely: 29f68323fe9a2a825a1670dbbd8ae021797d59b3 and 229d291749f0700a6fa8cf2514950f899f307844. See SOURCE_MAP.md. No raw console transcript was committed.

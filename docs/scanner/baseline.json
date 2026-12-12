@@ -100,7 +100,9 @@
       "untracked": [
         "rust/crates/cvr-ffi/src/mechanics/eye_pointer.rs"
       ],
-      "status": "local_dirty_not_published"
+      "status": "published_recovered_snapshot_not_build_verified",
+      "commit": "29f68323fe9a2a825a1670dbbd8ae021797d59b3",
+      "branch": "archive/recovered-0.2.8.5"
     },
     {
       "version": "0.2.9",
@@ -109,7 +111,9 @@
       "untracked": [
         "rust/crates/cvr-ffi/src/mechanics/eye_pointer.rs"
       ],
-      "status": "local_dirty_not_published"
+      "status": "published_recovered_snapshot_not_build_verified",
+      "commit": "229d291749f0700a6fa8cf2514950f899f307844",
+      "branch": "archive/recovered-0.2.9"
     }
   ]
 }

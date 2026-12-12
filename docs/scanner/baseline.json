@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "status": "user_reported_working_source_published_build_validation_pending",
+  "status": "fresh_build_success_runtime_validation_pending",
   "date": "2026-12-12",
   "game": {
     "version": "2.5",
@@ -117,5 +117,20 @@
     }
   ],
   "development_branch": "scanner/stable",
-  "initial_development_source_commit": "29f68323fe9a2a825a1670dbbd8ae021797d59b3"
+  "initial_development_source_commit": "29f68323fe9a2a825a1670dbbd8ae021797d59b3",
+  "build_validation": {
+    "date": "2026-12-12",
+    "source_commit": "29f68323fe9a2a825a1670dbbd8ae021797d59b3",
+    "build_status": "passed",
+    "rust": "1.93.0-x86_64-pc-windows-msvc",
+    "cmake": "4.4.4",
+    "msvc": "19.44.35230.0",
+    "msbuild": "17.14.60",
+    "sdk_tree": "c58aadc60a69365affa714e3bda0ec691bff10b6",
+    "dll_sha256": "FA0725C589EE01107E4A26D4BC1A6EF20C40A766432F24D71BF671A0E2A4C864",
+    "matches_historical_dll": false,
+    "desktop_validation": "pending",
+    "vr_validation": "pending",
+    "backup_script_execution": "not evidenced in submitted build transcript"
+  }
 }

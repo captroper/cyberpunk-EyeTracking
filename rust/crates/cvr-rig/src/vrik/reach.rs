@@ -117,6 +117,31 @@ pub unsafe extern "C" fn VRReachAim(_this: *mut core::ffi::c_void, frame: *mut S
         *out = aimed;
     }
 }
+// Independent, expiring scanner request: never changes ordinary reach state.
+static SCANNER_AIM: Mutex<Option<([f32; 3], u64)>> = Mutex::new(None);
+pub fn scanner_aim_point() -> Option<[f32; 3]> {
+    let guard = SCANNER_AIM.lock().ok()?;
+    let (point, stamp) = (*guard)?;
+    (tick().wrapping_sub(stamp) <= STALE_MS).then_some(point)
+}
+#[no_mangle]
+pub unsafe extern "C" fn VRScannerAim(_this: *mut core::ffi::c_void, frame: *mut StackFrame, out: *mut bool, _unused: i64) {
+    let mut point = Vector4::default();
+    // SAFETY: matching the registered Vector4 argument and Bool result.
+    unsafe {
+        if let Some(frame) = frame.as_mut() {
+            frame.get_parameter(&mut point);
+            frame.finish_params();
+        }
+        let valid = point.w >= 0.5 && [point.x, point.y, point.z].iter().all(|v| v.is_finite());
+        let mut accepted = false;
+        if let Ok(mut guard) = SCANNER_AIM.lock() {
+            *guard = if valid { Some(([point.x, point.y, point.z], tick())) } else { None };
+            accepted = valid;
+        }
+        if !out.is_null() { *out = accepted; }
+    }
+}
 /// VRReachUse(seconds: Float) -> Bool (the press, 0.05..2 s; 0 or less releases it).
 #[no_mangle]
 pub unsafe extern "C" fn VRReachUse(_this: *mut core::ffi::c_void, frame: *mut StackFrame, out: *mut bool, _unused: i64) {

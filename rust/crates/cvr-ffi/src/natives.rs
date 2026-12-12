@@ -167,6 +167,7 @@ extern "C" {
     fn VRLobbyIntro(context: *mut c_void, frame: *mut StackFrame, out: *mut c_void, a4: i64);
     fn VRIntroTakeBootNotice(context: *mut c_void, frame: *mut StackFrame, out: *mut c_void, a4: i64);
     fn VRIntroHum(context: *mut c_void, frame: *mut StackFrame, out: *mut c_void, a4: i64);
+    fn VRScannerAim(context: *mut c_void, frame: *mut StackFrame, out: *mut c_void, a4: i64);
     fn VRReachAim(context: *mut c_void, frame: *mut StackFrame, out: *mut c_void, a4: i64);
     fn VRReachUse(context: *mut c_void, frame: *mut StackFrame, out: *mut c_void, a4: i64);
     fn VRHandHolds(context: *mut c_void, frame: *mut StackFrame, out: *mut c_void, a4: i64);
@@ -682,6 +683,11 @@ static NATIVES: &[Native] = &[
     now(c"VRLobbyIntro", VRLobbyIntro, Some(c"Bool"), &[p(c"handle:entIComponent", c"component"), p(c"Float", c"distance"), p(c"Float", c"height"), p(c"Float", c"opacity"), p(c"Float", c"blackPoint")]),
     now(c"VRIntroTakeBootNotice", VRIntroTakeBootNotice, Some(c"Bool"), &[p(c"Float", c"fade")]),
     now(c"VRIntroHum", VRIntroHum, None, &[p(c"Bool", c"on"), p(c"Float", c"volume")]),
+    now(c"VRScannerAim", VRScannerAim, Some(c"Bool"), &[p(c"Vector4", c"point")]),
+    now(c"VRInteractionMenuOpen", crate::mechanics::eye_pointer::menu_open, Some(c"Bool"), &[]),
+    now(c"VRInteractionGaze", crate::mechanics::eye_pointer::gaze, Some(c"Vector4"), &[]),
+    now(c"VRScannerHudAnchor", crate::mechanics::eye_pointer::scanner_anchor, Some(c"Bool"), &[p(c"Int32", c"token")]),
+    now(c"VRScannerHudAnchorAt", crate::mechanics::eye_pointer::scanner_anchor_at, Some(c"Bool"), &[p(c"Int32", c"token"), p(c"Vector4", c"direction")]),
     now(c"VRReachAim", VRReachAim, Some(c"Bool"), &[p(c"Vector4", c"point")]),
     now(c"VRReachUse", VRReachUse, Some(c"Bool"), &[p(c"Float", c"seconds")]),
     now(c"VRHandHolds", VRHandHolds, Some(c"Bool"), &[p(c"Int32", c"side")]),

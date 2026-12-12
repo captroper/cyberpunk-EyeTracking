@@ -456,7 +456,21 @@ pub unsafe extern "C" fn Hooked_WaTargetingUpdate(rcx: usize, rdx: usize, r8: us
                     let mut smart_state = 0;
                     let smart_at = super::provider::SMART_WEAPON_STAMP_MS.load(Ordering::Relaxed);
                     let now = windows_sys::Win32::System::SystemInformation::GetTickCount64();
-                    if CyberpunkVR_SmartLockBarrel.load(Ordering::Relaxed) != 0 && smart_at != 0 && now.wrapping_sub(smart_at) < 250 {
+                    // A fresh scanner request wins over smart-gun aiming, but never over a device/remote camera.
+                    let scan_point = if !cvr_cpp_remote_cam_on() && !cvr_cpp_device_cam_active() {
+                        super::reach::scanner_aim_point()
+                    } else { None };
+                    if let Some(point) = scan_point {
+                        if targeting_owned(rcx, player, entity) {
+                            let pose: [f32; 8] = rd(rcx + TARGETING_CAMERA_TRANSFORM);
+                            let delta = [point[0] - pose[0], point[1] - pose[1], point[2] - pose[2]];
+                            let n = sqrt(delta[0] * delta[0] + delta[1] * delta[1] + delta[2] * delta[2]);
+                            if n.is_finite() && n > 0.001 {
+                                let dir = [delta[0] / n, delta[1] / n, delta[2] / n];
+                                centered = aim_targeting_along(rcx, player, entity, &dir) == AIM_APPLIED;
+                            }
+                        }
+                    } else if CyberpunkVR_SmartLockBarrel.load(Ordering::Relaxed) != 0 && smart_at != 0 && now.wrapping_sub(smart_at) < 250 {
                         let q = super::provider::muzzle_q();
                         smart_state = 2;
                         if q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3] > 0.5 {

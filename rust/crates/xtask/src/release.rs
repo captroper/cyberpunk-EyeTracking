@@ -14,7 +14,7 @@ use crate::R;
 const SDK_URL: &str = "https://github.com/maximegmd/RED4ext.SDK";
 const SDK_BASE: &str = "fd1867297719e26c6fbd54734c7ce82448d32c6f";
 const SDK_TREE: &str = "c58aadc60a69365affa714e3bda0ec691bff10b6";
-const GENERATOR: &str = "Visual Studio 18 2026";
+const GENERATOR: &str = "Visual Studio 17 2022";
 pub(crate) const DEFAULT_BUILD_DIR: &str = "build\\patchday\\sdk25-build";
 /// The plugin's output folder in a build tree.
 pub(crate) const RELEASE_OUT: &str = "bin\\red4ext\\plugins\\cyberpunkvrport\\Release";

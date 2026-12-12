@@ -3,7 +3,7 @@
 Read in this order:
 1. [PROJECT_STATE.md](PROJECT_STATE.md): current baseline, exact evidence and open tasks.
 2. [ARCHITECTURE.md](ARCHITECTURE.md): native/Lua/Redscript/HUD boundaries.
-3. [HISTORY.md](HISTORY.md): experiments and decisions; avoid repeating discarded work.
+3. [HISTORY.md](HISTORY.md), [SOURCE_MAP.md](SOURCE_MAP.md), and [ARCHIVE_CATALOG.md](ARCHIVE_CATALOG.md): experiments, actual source contracts, and historical package inventory; avoid repeating discarded work.
 4. [BUILD_AND_TEST.md](BUILD_AND_TEST.md): safe build, install, rollback and validation.
 5. [TROUBLESHOOTING.md](TROUBLESHOOTING.md): known failures.
 6. [baseline.json](baseline.json): machine-readable reference, not a deployable configuration.

@@ -14,11 +14,12 @@ See baseline.json. Cyberpunk 2.5 (reported build 3.0.5813403), upstream port 0.2
 - [x] Identify 72/36 FPS regression as runtime-reported 72 Hz; user resolved stuck headset performance mode by restarting headset.
 - [x] Inventory all three local Git repositories (HEAD, upstream ancestry, submodules, branches, worktree changes, untracked files, build recipes).
 - [x] Inventory saved ZIP filenames/hashes and two backup DLLs; capture post-test hashes and settings.
-- [ ] Inspect archive contents and recover remaining native DLL variants. See [RECOVERY_INVENTORY.md](RECOVERY_INVENTORY.md).
+- [x] Inventory member names for 36 historical scanner ZIPs. See [ARCHIVE_CATALOG.md](ARCHIVE_CATALOG.md).
+- [ ] Inspect and import actual archive members; locate three previously inventoried 0.2.9 packages not in latest listing, and recover remaining native DLL variants.
 - [x] Stage independent clones of enumerated changed/new source, review patches and publish recovered source. Full ignored files, build outputs and historical packages still require separate backup.
 - [x] Publish recovered source branches: [0.2.8.5](https://github.com/captroper/cyberpunk-EyeTracking/commit/29f68323fe9a2a825a1670dbbd8ae021797d59b3), [0.2.9](https://github.com/captroper/cyberpunk-EyeTracking/commit/229d291749f0700a6fa8cf2514950f899f307844). See [SOURCE_MAP.md](SOURCE_MAP.md).
 - [ ] Create pinned scanner/stable branch with actual recoverable native changes, matching Lua/Redscript, documented reproducible build, and verified installation package. Preserve experiment snapshots and migration separately.
 - [ ] Verify desktop startup and targeted VR tests; tag only validated source/package, with checksums. Confirm gameplay mod compatibility separately, especially FreeRunner 1.1.0/custom progression (not part of this fork).
 
 ## Open engineering questions
-Exact native source revision of installed DLL, full native patch, packaged Lua and Redscript provenance, build invocation, current post-restart config values and exact archive ancestry are not yet recovered. The old log contained a transient VRLobbyActive nil error; it has not been established as the root cause of any persistent targeting failure. Do not patch on that evidence alone.
+Exact source-to-installed-DLL relationship, build invocation, packaging provenance and archive ancestry remain unverified. Recovered native snapshots and post-restart settings are recorded in SOURCE_MAP.md and baseline.json. The old log contained a transient VRLobbyActive nil error; it has not been established as the root cause of any persistent targeting failure. Do not patch on that evidence alone.

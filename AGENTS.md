@@ -10,3 +10,6 @@ See `CONTRIBUTING.md` for repository layout, `cargo xtask` build entrypoints, an
 - A current shader validation album must never reuse pre-change eye captures. Store the current DLL/run identity with the images and leave a profile unverified when its weapon or attachment cannot be installed in the live fixture.
 - Restore simulator pose and controller bytes after every capture, release all inputs, and close the owned game before switching or deploying.
 
+# Eye-tracking and scanner fork
+
+For scanner/eye-tracking work, first read [docs/scanner/AGENTS.md](docs/scanner/AGENTS.md) and [docs/scanner/PROJECT_STATE.md](docs/scanner/PROJECT_STATE.md). These supplement rather than replace the upstream build and validation instructions. The current fork HEAD is not necessarily the user's tested installed binary. Do not claim a working release until the source, build, package and live-test identities agree.

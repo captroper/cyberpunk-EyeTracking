@@ -1,3 +1,19 @@
+# Cyberpunk EyeTracking — scanner and interaction development
+
+This fork extends [dariulone/cyberpunk-vr-port](https://github.com/dariulone/cyberpunk-vr-port) with experimental eye/controller scanner targeting, entity-centered reading assistance and tracking-space HUD parallax correction. It preserves a recovered working installation baseline and its development history. It is not an independently verified downloadable release.
+
+## Start here
+- **AI agents:** [AGENTS.md](AGENTS.md), then [project state](docs/scanner/PROJECT_STATE.md), [source map](docs/scanner/SOURCE_MAP.md), [build/test instructions](docs/scanner/BUILD_AND_TEST.md).
+- **Active development:** [scanner/stable](https://github.com/captroper/cyberpunk-EyeTracking/tree/scanner/stable), based on Cyberpunk **2.5 / VR port 0.2.8.5**, not upstream 0.2.9. Branch name is not a release certification.
+- **Recovered original source:** [0.2.8.5 snapshot](https://github.com/captroper/cyberpunk-EyeTracking/commit/29f68323fe9a2a825a1670dbbd8ae021797d59b3).
+- **Migration:** [0.2.9 snapshot](https://github.com/captroper/cyberpunk-EyeTracking/commit/229d291749f0700a6fa8cf2514950f899f307844), unfinished.
+- **History:** [36 historical packages / 93 members](https://github.com/captroper/cyberpunk-EyeTracking/tree/3969381b86e0709d852ffb5b1c5077913bded902/archive/scanner), [catalog](docs/scanner/ARCHIVE_CATALOG.md).
+- **Known-good installed files:** [baseline manifest](docs/scanner/baseline.json); exact binary reproduction and release redistribution are pending.
+
+The default branch is the documentation entry point, not the tested game source. The upstream README below describes its own upstream version and requirements. Do not install its version over the recovered 2.5 setup.
+
+---
+
 # CyberpunkVR Port
 
 A full 6DoF **VR mod for Cyberpunk 2077**. Both eyes are rendered by the engine itself, the headset is tracked

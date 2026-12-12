@@ -13,3 +13,6 @@ Evidence: user-provided Build-Isolated.ps1 console output; sanitized summary onl
 - Result: build passed; byte identity failed; behavioral equivalence untested. Nonfatal compiler and CMake warnings. No deployment performed. Backup-KnownGood execution not evidenced in this transcript; verify before any swap.
 - Next gate: verify backup and installed baseline hashes, replace only the DLL for controlled desktop startup/log inspection, then one batched VR test if desktop passes. Restore historical DLL if any issue. Preserve game settings, saves, loader, helpers and all other mod files.
 - Do not tag a verified stable release yet. Do not attempt to make hashes match by arbitrarily changing code; paths, linker metadata and dependency inputs can differ.
+
+## Post-build comparison
+Both DLLs are 43,029,504 bytes; original remains installed at its recorded hash, fresh build hash unchanged, Git status clean. Known-good directory and 15,420,153-byte ZIP exist; contents will be reverified before deployment. Equal length is not proof of functional equivalence. Use scripts/scanner/Test-ValidationDll.ps1 for hash-gated test and rollback of this exact candidate. No game launch or other component changes. Desktop and VR results pending. Script has not yet been executed on Windows.

@@ -131,6 +131,9 @@
     "matches_historical_dll": false,
     "desktop_validation": "pending",
     "vr_validation": "pending",
-    "backup_script_execution": "not evidenced in submitted build transcript"
+    "backup_script_execution": "backup directory and 15420153-byte ZIP observed; content re-verification pending before test",
+    "dll_bytes": 43029504,
+    "historical_dll_bytes": 43029504,
+    "checkout_status": "clean"
   }
 }

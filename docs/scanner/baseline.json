@@ -10,7 +10,7 @@
   "port": {
     "version": "0.2.8.5",
     "upstream_commit_reported": "50d005d9b7ebc5b84e8a1c8892eef413eafcf67f",
-    "commit_verified_locally": false
+    "commit_verified_locally": true
   },
   "scanner": {
     "version": "1.4.7-cleanup",
@@ -73,7 +73,43 @@
     "xr_framegen_cadence_lock": 0,
     "xr_fps_cap_legacy": 1,
     "xr_fps_cap_diagnostic": 0,
-    "post_restart_values_verified": false
+    "post_restart_values_verified": true,
+    "xr_fps_cap_observed_after_restart": 0,
+    "post_restart_values_note": "Inventory verified five listed vrport.ini settings; actual runtime FPS values after restart are user-reported normal, not newly logged."
   },
-  "release_ready": false
+  "release_ready": false,
+  "installed_hashes_after_successful_live_test": [
+    {
+      "path": "cyberpunkvrport/cyberpunkvrport.dll",
+      "sha256": "E6DDBA6249F82B8322021E4A911AC4A24F5CDF44D803193D590CD65B2DFDE224"
+    },
+    {
+      "path": "bin/x64/plugins/cyber_engine_tweaks/mods/VRInteractionPointer/init.lua",
+      "sha256": "F8591F69307FDB20DFBEDE1F33919F6F394B8EA80142CB17883AB4CE0254911E"
+    },
+    {
+      "path": "r6/scripts/VRInteractionPointer/Settings.reds",
+      "sha256": "4CE52A106B959DA9ACFC0B2C6B954D83BF03EDC3A29BBF45C8840A8275CA7406"
+    }
+  ],
+  "source_snapshots": [
+    {
+      "version": "0.2.8.5",
+      "base": "50d005d9b7ebc5b84e8a1c8892eef413eafcf67f",
+      "tracked_modified": 15,
+      "untracked": [
+        "rust/crates/cvr-ffi/src/mechanics/eye_pointer.rs"
+      ],
+      "status": "local_dirty_not_published"
+    },
+    {
+      "version": "0.2.9",
+      "base": "d0b863bac1396244467a9dfdf0a5f15b80a8b8e4",
+      "tracked_modified": 12,
+      "untracked": [
+        "rust/crates/cvr-ffi/src/mechanics/eye_pointer.rs"
+      ],
+      "status": "local_dirty_not_published"
+    }
+  ]
 }

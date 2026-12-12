@@ -6,14 +6,15 @@
 Support world-space scanner targeting using eye tracking or a right-hand controller, with responsive visual alignment, useful target acquisition outside the former head-look box, readable entity-centered scanner panels, and ordinary menus/interaction preserved.
 
 ## Baseline
-See baseline.json. Cyberpunk 2.5 (reported build 3.0.5813403), upstream port 0.2.8.5, scanner 1.4.7 cleanup. Upstream base commit reported as 50d005d9b7ebc5b84e8a1c8892eef413eafcf67f; verify local ancestry before using it. CET 1.38.1 / RED4ext 1.31.1 reported. The installed port DLL and Lua were verified to match the legacy archive before the last successful VR test; Settings.reds also matched. The user subsequently restarted Steam Frame and reported everything working in game; no new per-file hashes or detailed test matrix were collected after that session.
+See baseline.json. Cyberpunk 2.5 (reported build 3.0.5813403), upstream port 0.2.8.5, scanner 1.4.7 cleanup. Upstream base commit confirmed by local inventory: 50d005d9b7ebc5b84e8a1c8892eef413eafcf67f. CET 1.38.1 / RED4ext 1.31.1 reported. The installed port DLL and Lua were verified to match the legacy archive before the last successful VR test; Settings.reds also matched. The user subsequently restarted Steam Frame and reported everything working in game; subsequent local inventory confirmed identical hashes and retained scanner settings; a detailed live test matrix remains pending.
 
 ## Recovery checklist
 - [x] Restore original game/port and verify three legacy file hashes.
 - [x] Restore scanner settings section (not unrelated Mod Settings).
 - [x] Identify 72/36 FPS regression as runtime-reported 72 Hz; user resolved stuck headset performance mode by restarting headset.
-- [ ] Inventory all three local Git repositories (HEAD, upstream ancestry, submodules, branches, worktree changes, untracked files, build recipes).
-- [ ] Inventory saved scanner ZIPs and native DLL variants; compare archive contents to current installed files. Capture current post-test hashes and settings.
+- [x] Inventory all three local Git repositories (HEAD, upstream ancestry, submodules, branches, worktree changes, untracked files, build recipes).
+- [x] Inventory saved ZIP filenames/hashes and two backup DLLs; capture post-test hashes and settings.
+- [ ] Inspect archive contents and recover remaining native DLL variants. See [RECOVERY_INVENTORY.md](RECOVERY_INVENTORY.md).
 - [ ] Make local independent backups including untracked files and submodule work. Review for secrets/third-party assets before publication.
 - [ ] Create pinned scanner/stable branch with actual recoverable native changes, matching Lua/Redscript, documented reproducible build, and verified installation package. Preserve experiment snapshots and migration separately.
 - [ ] Verify desktop startup and targeted VR tests; tag only validated source/package, with checksums. Confirm gameplay mod compatibility separately, especially FreeRunner 1.1.0/custom progression (not part of this fork).

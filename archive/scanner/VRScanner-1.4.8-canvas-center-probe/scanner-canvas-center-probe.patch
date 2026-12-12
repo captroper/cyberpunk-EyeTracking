@@ -1,0 +1,70 @@
+diff --git a/rust/crates/cvr-render/src/hud_frame.rs b/rust/crates/cvr-render/src/hud_frame.rs
+index 3c8d08b..219eeab 100644
+--- a/rust/crates/cvr-render/src/hud_frame.rs
++++ b/rust/crates/cvr-render/src/hud_frame.rs
+@@ -102,6 +102,8 @@ fn v(p: xr::Vector3f) -> Vec3 {
+ struct Shown {
+     panel: Panel,
+     canvas: Arc<CanvasFrame>,
++    // Temporary visual diagnostic, only for an active scanner anchor.
++    scanner_center_probe: bool,
+ }
+ /// One frame's HUD.
+ pub struct Plan {
+@@ -332,6 +334,7 @@ fn plan(head: &xr::Posef, finished: bool) -> Plan {
+         }
+         let panel = placer.place(channel, &s, &frame, &place::Canvas { width, height, loot_visible: canvas.loot_visible });
+         let Some(mut panel) = panel.filter(Panel::drawable) else { continue };
++        let mut scanner_center_probe = false;
+         // SURVEILLANCE is shared with cameras and sniper HUDs. Only ever anchor
+         // a nonempty, masked frame whose actual captured sprites are scanner-only.
+         if channel == place::SURVEILLANCE && canvas.scanner_only && !canvas.empty && canvas.masked {
+@@ -354,6 +357,7 @@ fn plan(head: &xr::Posef, finished: bool) -> Plan {
+                 }
+                 if let Some(held) = scanner_anchor.as_ref() {
+                     panel = held.2;
++                    scanner_center_probe = true;
+                     // P_near(H) = H + ratio * (P_far - H).
+                     // Equivalent to a distant plane for the centre eye, without
+                     // growing the submitted quad or changing binocular disparity.
+@@ -381,7 +385,7 @@ fn plan(head: &xr::Posef, finished: bool) -> Plan {
+                 out.main = true;
+                 note_main(&out.head, &panel, placer, &canvas, &frame);
+             }
+-            out.shown.push(Shown { panel, canvas });
++            out.shown.push(Shown { panel, canvas, scanner_center_probe });
+         }
+     }
+     CyberpunkVR_VehicleMinimapProjected.store(projected_map, Relaxed);
+@@ -417,7 +421,7 @@ fn map_panel(out: &mut Plan, frame: &place::Frame, canvas: Arc<CanvasFrame>, mai
+     if !panel.drawable() || !canvas.masked {
+         return false;
+     }
+-    out.shown.push(Shown { panel, canvas });
++    out.shown.push(Shown { panel, canvas, scanner_center_probe: false });
+     projected
+ }
+ /// The main panel's read-out (CyberpunkVR_HudPoseDebug), with the runtime diagnostics on.
+@@ -527,6 +531,22 @@ fn draw(quads: &mut SpaceQuads, device: &ID3D12Device, list: &ID3D12GraphicsComm
+             1.0,
+             0.0,
+         );
++        if shown.scanner_center_probe {
++            // A cross at UV (0.5, 0.5), after the very same per-eye pose
++            // correction as the canvas. No texture, layout or anchor changes.
++            // Short bars, with a dark outline for contrast against bright scenes.
++            let arm = panel.width.min(panel.height) * 0.022;
++            let line = arm * 0.14;
++            for (w, h, rgba) in [
++                (arm, line * 2.0, [0.0, 0.0, 0.0, 1.0]),
++                (line * 2.0, arm, [0.0, 0.0, 0.0, 1.0]),
++                (arm * 0.9, line, [1.0, 0.0, 1.0, 1.0]),
++                (line, arm * 0.9, [1.0, 0.0, 1.0, 1.0]),
++            ] {
++                let mark = SpaceQuad { width: w, height: h, ..quad };
++                quads.solid(Some(device), Some(list), &target, &pose, &fov, &mark, &rgba);
++            }
++        }
+     }
+ }
+ fn note_site(site: i32) {

@@ -1,0 +1,154 @@
+diff --git a/rust/crates/cvr-gpu/src/hud_panel.rs b/rust/crates/cvr-gpu/src/hud_panel.rs
+--- a/rust/crates/cvr-gpu/src/hud_panel.rs
++++ b/rust/crates/cvr-gpu/src/hud_panel.rs
+@@ -157,6 +157,8 @@
+     pub serial: u64,
+     pub masked: bool,
+     pub loot_visible: bool,
++    /// True only when every sprite in this captured frame belongs to the scanner.
++    pub scanner_only: bool,
+     /// No canvas: the channel shows nothing this frame (the snapshot's windows are empty).
+     pub empty: bool,
+     /// The producing queue's fence: the canvas is finished once it reaches `serial`. A reader on another queue reads it
+@@ -713,6 +715,15 @@
+     cvr_hud_panel_consumer_ready(channel) || cvr_hud_panel_consumer_primed(channel)
+ }
+ 
++// Same FNV-1a entry names as cvr-ffi's HUD channel classifier. Use the exact
++// sprite list captured for this frame, not a guessed active game mode.
++fn scanner_sprite_name(name: u64) -> bool {
++    fn hash(bytes: &[u8]) -> u64 {
++        bytes.iter().fold(14695981039346656037u64, |h, b| (h ^ u64::from(*b)).wrapping_mul(1099511628211))
++    }
++    name == hash(b"scanner") || name == hash(b"scanner_details")
++}
++
+ /// Capture: the channel's newest snapshot drawn into a free slot on `queue` and published as its latest frame.
+ /// `style` is the panel's brightness, shadow and glow (xr_hud_brightness, xr_hud_shadow, xr_hud_glow).
+ ///
+@@ -1020,6 +1031,7 @@
+             frame.serial = *submitted;
+             frame.masked = source.masked;
+             frame.loot_visible = source.loot_visible;
++            frame.scanner_only = !source.sprites.is_empty() && source.sprites.iter().all(|s| scanner_sprite_name(s.name));
+             frame.fence = Some(fence.clone());
+             frame.hud_rect = source.hud_rect;
+             frame.windshield_map = source.windshield_map;
+diff --git a/rust/crates/cvr-render/src/hud_frame.rs b/rust/crates/cvr-render/src/hud_frame.rs
+--- a/rust/crates/cvr-render/src/hud_frame.rs
++++ b/rust/crates/cvr-render/src/hud_frame.rs
+@@ -114,12 +114,39 @@
+     }
+ }
+ 
++// Short-lived request from the game-thread Lua scanner only. A new token
++// denotes a new fixation; serial also changes on release, even between render frames.
++#[derive(Default)]
++struct ScannerRequest {
++    token: i32,
++    serial: u64,
++    seen: Option<std::time::Instant>,
++}
++static SCANNER_REQUEST: Mutex<ScannerRequest> = Mutex::new(ScannerRequest { token: 0, serial: 0, seen: None });
++
++pub fn scanner_anchor_request(token: i32) {
++    let mut r = lock(&SCANNER_REQUEST);
++    let token = token.max(0);
++    if r.token != token || r.seen.is_some_and(|at| at.elapsed().as_millis() > 250) {
++        r.serial = r.serial.wrapping_add(1);
++    }
++    r.token = token;
++    r.seen = (token != 0).then(std::time::Instant::now);
++}
++fn scanner_anchor_serial() -> Option<u64> {
++    let r = lock(&SCANNER_REQUEST);
++    (r.token != 0 && r.seen.is_some_and(|at| at.elapsed().as_millis() <= 250)).then_some(r.serial)
++}
++
+ struct State {
+     placer: Placer,
++    // Pose in XR tracking space, not a game-world entity transform. The origin
++    // serial prevents holding a pose across recentering.
++    scanner_anchor: Option<(u64, u64, Panel)>,
+     /// The main channel's last canvas: the vehicle's map keeps its tile's place while the main channel shows nothing.
+     main_size: (u32, u32),
+ }
+-static STATE: Mutex<State> = Mutex::new(State { placer: Placer::new(), main_size: (0, 0) });
++static STATE: Mutex<State> = Mutex::new(State { placer: Placer::new(), scanner_anchor: None, main_size: (0, 0) });
+ 
+ fn settings() -> place::Settings {
+     place::Settings {
+@@ -184,7 +211,10 @@
+     };
+     let s = settings();
+     let mut state = lock(&STATE);
+-    let State { placer, main_size } = &mut *state;
++    let State { placer, main_size, scanner_anchor } = &mut *state;
++    let scanner_serial = scanner_anchor_serial();
++    if scanner_serial.is_none() { *scanner_anchor = None; }
++    let mut scanner_drawn = false;
+     let mut main: Option<Panel> = None;
+     let mut projected_map = 0;
+     for channel in 0..place::CHANNELS as u32 {
+@@ -212,7 +242,19 @@
+             continue;
+         }
+         let panel = placer.place(channel, &s, &frame, &place::Canvas { width, height, loot_visible: canvas.loot_visible });
+-        let Some(panel) = panel.filter(Panel::drawable) else { continue };
++        let Some(mut panel) = panel.filter(Panel::drawable) else { continue };
++        // SURVEILLANCE is shared with cameras and sniper HUDs. Only ever anchor
++        // a nonempty, masked frame whose actual captured sprites are scanner-only.
++        if channel == place::SURVEILLANCE && canvas.scanner_only && !canvas.empty && canvas.masked {
++            if let Some(serial) = scanner_serial {
++                let held = scanner_anchor.get_or_insert((serial, origin, panel));
++                if held.0 != serial || held.1 != origin {
++                    *held = (serial, origin, panel);
++                }
++                panel = held.2;
++                scanner_drawn = true;
++            }
++        }
+         if channel == place::MAIN {
+             main = Some(panel);
+         }
+@@ -224,6 +266,7 @@
+             out.shown.push(Shown { panel, canvas });
+         }
+     }
++    if !scanner_drawn { *scanner_anchor = None; }
+     CyberpunkVR_VehicleMinimapProjected.store(projected_map, Relaxed);
+     out
+ }
+diff --git a/rust/crates/cvr-ffi/src/mechanics/eye_pointer.rs b/rust/crates/cvr-ffi/src/mechanics/eye_pointer.rs
+--- a/rust/crates/cvr-ffi/src/mechanics/eye_pointer.rs
++++ b/rust/crates/cvr-ffi/src/mechanics/eye_pointer.rs
+@@ -36,6 +36,18 @@
+     unsafe {
+         if let Some(f) = frame.as_mut() { f.finish_params(); }
+         if let Some(o) = out.cast::<bool>().as_mut() { *o = super::world_touch::MENU_MOD_OPEN.load(Relaxed); }
++    }
++}
++
++/// A scanner-only placement request, not a targeting or menu input override.
++pub(crate) unsafe extern "C" fn scanner_anchor(_ctx: *mut c_void, frame: *mut StackFrame, out: *mut c_void, _: i64) {
++    let mut token = 0i32;
++    // SAFETY: matching the registered Int32 parameter and Bool result.
++    unsafe {
++        if let Some(f) = frame.as_mut() { f.get_parameter(&mut token); f.finish_params(); }
++        #[cfg(feature = "vrik")]
++        cvr_render::hud_frame::scanner_anchor_request(token);
++        if let Some(o) = out.cast::<bool>().as_mut() { *o = cfg!(feature = "vrik"); }
+     }
+ }
+ 
+diff --git a/rust/crates/cvr-ffi/src/natives.rs b/rust/crates/cvr-ffi/src/natives.rs
+--- a/rust/crates/cvr-ffi/src/natives.rs
++++ b/rust/crates/cvr-ffi/src/natives.rs
+@@ -685,6 +685,7 @@
+     now(c"VRScannerAim", VRScannerAim, Some(c"Bool"), &[p(c"Vector4", c"point")]),
+     now(c"VRInteractionMenuOpen", crate::mechanics::eye_pointer::menu_open, Some(c"Bool"), &[]),
+     now(c"VRInteractionGaze", crate::mechanics::eye_pointer::gaze, Some(c"Vector4"), &[]),
++    now(c"VRScannerHudAnchor", crate::mechanics::eye_pointer::scanner_anchor, Some(c"Bool"), &[p(c"Int32", c"token")]),
+     now(c"VRInteractionEyeMenuSettings", crate::mechanics::eye_pointer::settings, Some(c"Bool"), &[p(c"Bool", c"on"), p(c"Float", c"smoothingMs")]),
+     now(c"VRScannerAimPose", VRScannerAimPose, Some(c"Bool"), &[p(c"Vector4", c"point")]),
+     now(c"VRReachAim", VRReachAim, Some(c"Bool"), &[p(c"Vector4", c"point")]),

@@ -1,0 +1,139 @@
+diff --git a/rust/crates/cvr-render/src/hud_frame.rs b/rust/crates/cvr-render/src/hud_frame.rs
+--- a/rust/crates/cvr-render/src/hud_frame.rs
++++ b/rust/crates/cvr-render/src/hud_frame.rs
+@@ -213,8 +213,12 @@
+     let mut state = lock(&STATE);
+     let State { placer, main_size, scanner_anchor } = &mut *state;
+     let scanner_serial = scanner_anchor_serial();
+-    if scanner_serial.is_none() { *scanner_anchor = None; }
+-    let mut scanner_drawn = false;
++    // An empty, late or temporarily unmasked canvas is not a target release.
++    // Retain only the pose (never the old texture) until the request/origin changes.
++    if scanner_anchor.as_ref().is_some_and(|held| scanner_serial != Some(held.0) || origin != held.1) {
++        cvr_host::log!("[scanner-anchor] pose cleared (request or origin changed)\n");
++        *scanner_anchor = None;
++    }
+     let mut main: Option<Panel> = None;
+     let mut projected_map = 0;
+     for channel in 0..place::CHANNELS as u32 {
+@@ -247,12 +251,11 @@
+         // a nonempty, masked frame whose actual captured sprites are scanner-only.
+         if channel == place::SURVEILLANCE && canvas.scanner_only && !canvas.empty && canvas.masked {
+             if let Some(serial) = scanner_serial {
+-                let held = scanner_anchor.get_or_insert((serial, origin, panel));
+-                if held.0 != serial || held.1 != origin {
+-                    *held = (serial, origin, panel);
+-                }
++                let held = scanner_anchor.get_or_insert_with(|| {
++                    cvr_host::log!("[scanner-anchor] pose acquired serial={serial} origin={origin}\n");
++                    (serial, origin, panel)
++                });
+                 panel = held.2;
+-                scanner_drawn = true;
+             }
+         }
+         if channel == place::MAIN {
+@@ -266,7 +269,6 @@
+             out.shown.push(Shown { panel, canvas });
+         }
+     }
+-    if !scanner_drawn { *scanner_anchor = None; }
+     CyberpunkVR_VehicleMinimapProjected.store(projected_map, Relaxed);
+     out
+ }
+@@ -342,6 +344,7 @@
+ /// afresh after it. `one_picture`: the game shows its own HUD in that picture, so its slots must not stay masked.
+ pub fn pause(one_picture: bool) {
+     let mut state = lock(&STATE);
++    state.scanner_anchor = None;
+     for channel in 0..place::CHANNELS as u32 {
+         if one_picture || !switched_on(channel) {
+             hud_panel::cvr_hud_panel_drop_consumer(channel);
+@@ -696,6 +699,7 @@
+ 
+ /// The manager's shutdown (its GPU work drained): the channels let go, nothing drawn until the next Present locates.
+ pub fn shutdown() {
++    lock(&STATE).scanner_anchor = None;
+     *lock(&LOCATED) = None;
+     for channel in 0..place::CHANNELS as u32 {
+         hud_panel::cvr_hud_panel_drop_consumer(channel);
+diff --git a/rust/crates/cvr-ffi/src/mechanics/scanner_hud.rs b/rust/crates/cvr-ffi/src/mechanics/scanner_hud.rs
+--- a/rust/crates/cvr-ffi/src/mechanics/scanner_hud.rs
++++ b/rust/crates/cvr-ffi/src/mechanics/scanner_hud.rs
+@@ -70,6 +70,10 @@
+ fn root(idx: usize) -> Handle {
+     with(|s| lock(&s.roots[idx]))
+ }
++/// Read-only handle for HUD capture routing diagnostics, on the game thread.
++pub(crate) fn quickhack_capture_root() -> Handle {
++    root(2)
++}
+ fn name_hash(n: &str) -> u64 {
+     CName::hashed(n).0
+ }
+diff --git a/rust/crates/cvr-ffi/src/mechanics.rs b/rust/crates/cvr-ffi/src/mechanics.rs
+--- a/rust/crates/cvr-ffi/src/mechanics.rs
++++ b/rust/crates/cvr-ffi/src/mechanics.rs
+@@ -245,7 +245,7 @@
+ mod reload_parts;
+ mod reload_revolver;
+ mod reload_shotgun;
+-mod scanner_hud;
++pub(crate) mod scanner_hud;
+ mod smoke;
+ mod story_attention;
+ mod view;
+diff --git a/rust/crates/cvr-ffi/src/hud_natives.rs b/rust/crates/cvr-ffi/src/hud_natives.rs
+--- a/rust/crates/cvr-ffi/src/hud_natives.rs
++++ b/rust/crates/cvr-ffi/src/hud_natives.rs
+@@ -1152,6 +1152,42 @@
+     let data: usize = at(hud, HUD_LAYER_ENTRIES);
+     let size: u32 = at(hud, HUD_LAYER_ENTRIES + 0xC);
+     (0..size as usize).map(move |i| data + i * ENTRY_STRIDE)
++}
++
++/// Identify the live quickhack controller's actual HUD entry, without changing
++/// its placement, parent, visibility, capture flags or game-owned texture.
++fn trace_quickhack_entry(hud: usize) {
++    static LAST_ROOT: AtomicUsize = AtomicUsize::new(0);
++    let root = crate::mechanics::scanner_hud::quickhack_capture_root();
++    let ptr = root.instance as usize;
++    if hud == 0 || ptr == 0 || !active(ptr) || LAST_ROOT.load(Relaxed) == ptr { return; }
++    LAST_ROOT.store(ptr, Relaxed);
++    // Hold each ancestor alive across the entry scan. The game's own geometry
++    // walker uses the same weak-parent field.
++    let mut chain = vec![root];
++    for _ in 0..15 {
++        let p = chain.last().unwrap().instance as usize;
++        let parent = unsafe { lock_weak(p, WIDGET_PARENT) };
++        if parent.is_null() || chain.iter().any(|w| w.instance == parent.instance) { break; }
++        chain.push(parent);
++    }
++    let mut rows = Vec::new();
++    let mut matched = false;
++    // SAFETY: same live HUD layer and shared spawning lock as the normal capture.
++    unsafe {
++        let _lock = SharedLock::new(hud + HUD_LAYER_LOCK);
++        for e in entries(hud) {
++            let name: u64 = at(e, ENTRY_NAME);
++            let p: usize = at(e, ENTRY_ROOT_WIDGET);
++            let ancestor = chain.iter().position(|w| w.instance as usize == p);
++            matched |= ancestor.is_some();
++            rows.push((name, ancestor, at::<bool>(e, ENTRY_SEPARATE_WINDOW), at::<usize>(e, ENTRY_SLOT_TEXTURE) != 0, at::<usize>(e, ENTRY_SLOT_WIDGET) != 0));
++        }
++    }
++    log::write(&format!("[scanner-anchor] quickhack root: ancestors={} matching_entry={}\n", chain.len(), matched));
++    for (name, ancestor, separate, texture, slot) in rows {
++        log::write(&format!("[scanner-anchor] entry '{}' quickhack_ancestor={ancestor:?} separate={separate} texture={texture} slot={slot}\n", CName(name).text()));
++    }
+ }
+ 
+ /// The per-frame upkeep of the HUD roots; returns whether the interaction hub's loot plate is up.
+@@ -1698,6 +1734,7 @@
+             s.generation += 1;
+         }
+         let hud = l;
++        trace_quickhack_entry(hud);
+         let root_width = root_size[0] as u32;
+         let height = root_size[1] as u32;
+         if root_width == 0 || height == 0 || root_width > 8192 || height > 8192 {

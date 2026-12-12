@@ -1,0 +1,357 @@
+diff --git a/rust/crates/cvr-ffi/src/mechanics.rs b/rust/crates/cvr-ffi/src/mechanics.rs
+index ae702c1..2801bb6 100644
+--- a/rust/crates/cvr-ffi/src/mechanics.rs
++++ b/rust/crates/cvr-ffi/src/mechanics.rs
+@@ -144,6 +144,7 @@ mod lobby_creation;
+ #[allow(dead_code)]
+ mod lobby_engrams;
+ mod lobby_hands;
++pub(crate) mod eye_pointer;
+ #[allow(dead_code)]
+ mod lobby_holo;
+ #[allow(dead_code)]
+diff --git a/rust/crates/cvr-ffi/src/mechanics/eye_pointer.rs b/rust/crates/cvr-ffi/src/mechanics/eye_pointer.rs
+new file mode 100644
+index 0000000..9b60737
+--- /dev/null
++++ b/rust/crates/cvr-ffi/src/mechanics/eye_pointer.rs
+@@ -0,0 +1,112 @@
++//! Opt-in interaction gaze: no foveation changes, no simulated mouse or dwell click.
++use super::lobby_spawn::{self as sp, add, cross, dot, mul, norm, sub, V3};
++use core::ffi::c_void;
++use core::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
++use red4ext_abi::stack::StackFrame;
++use std::time::Instant;
++
++static MENUS: AtomicBool = AtomicBool::new(false);
++static SMOOTH_MS: AtomicU32 = AtomicU32::new(75);
++pub(super) fn enabled() -> bool { MENUS.load(Relaxed) }
++
++pub(crate) unsafe extern "C" fn gaze(_ctx: *mut c_void, frame: *mut StackFrame, out: *mut c_void, _: i64) {
++    // SAFETY: VM frame and Vector4 result slot.
++    unsafe {
++        if let Some(f) = frame.as_mut() { f.finish_params(); }
++        if let Some(o) = out.cast::<[f32; 4]>().as_mut() {
++            *o = cvr_xr::eye_gaze::interaction_direction().map_or([0.0; 4], |d| [d[0], d[1], d[2], 1.0]);
++        }
++    }
++}
++pub(crate) unsafe extern "C" fn settings(_ctx: *mut c_void, frame: *mut StackFrame, out: *mut c_void, _: i64) {
++    let (mut on, mut ms) = (false, 75.0f32);
++    // SAFETY: matching registered parameter and result types.
++    unsafe {
++        if let Some(f) = frame.as_mut() {
++            f.get_parameter(&mut on); f.get_parameter(&mut ms); f.finish_params();
++        }
++        MENUS.store(on, Relaxed);
++        SMOOTH_MS.store(if ms.is_finite() { ms.clamp(0.0, 250.0) as u32 } else { 75 }, Relaxed);
++        if let Some(o) = out.cast::<bool>().as_mut() { *o = true; }
++    }
++}
++
++pub(crate) unsafe extern "C" fn menu_open(_ctx: *mut c_void, frame: *mut StackFrame, out: *mut c_void, _: i64) {
++    // SAFETY: VM frame and Bool result slot.
++    unsafe {
++        if let Some(f) = frame.as_mut() { f.finish_params(); }
++        if let Some(o) = out.cast::<bool>().as_mut() { *o = super::world_touch::MENU_MOD_OPEN.load(Relaxed); }
++    }
++}
++
++#[derive(Default)]
++pub(super) struct State {
++    pub active: bool,
++    armed: bool,
++    filtered: Option<(V3, Instant)>,
++    last_valid: Option<Instant>,
++}
++#[derive(Clone, Copy)]
++pub(super) struct Ray { pub o: V3, pub d: V3 }
++impl State {
++    /// Without any usable tracking retain the original menu input. A short
++    /// dropout hides the gaze cursor and cannot confirm; sustained loss lets
++    /// the original controller operate the menu again.
++    pub fn wants_gaze(&self) -> bool {
++        enabled() && (cvr_xr::eye_gaze::interaction_direction().is_some() ||
++            self.active && self.last_valid.is_some_and(|at| at.elapsed().as_secs_f64() < 0.5))
++    }
++    /// Read one gaze sample in world axes. Smooth the direction in world space,
++    /// not the head-local ray (avoids dragging a fixation along with head turns).
++    pub fn ray(&mut self) -> Option<Ray> {
++        let Some(d) = cvr_xr::eye_gaze::interaction_direction() else { self.filtered = None; return None; };
++        let (o, q) = sp::view_world().or_else(super::menu_bits::active_camera)?;
++        if !o.iter().chain(q.iter()).all(|v| v.is_finite()) { self.filtered = None; return None; }
++        let qn = q.iter().map(|v| v * v).sum::<f64>().sqrt();
++        if qn < 0.001 { self.filtered = None; return None; }
++        // OpenXR x right, y up, -z forward -> game x right, y forward, z up.
++        let raw = norm(super::belt::qrot(q.map(|v| v / qn), [d[0] as f64, -d[2] as f64, d[1] as f64]));
++        let now = Instant::now();
++        let tau = f64::from(SMOOTH_MS.load(Relaxed)) / 1000.0;
++        let d = match self.filtered {
++            Some((prev, at)) if tau > 0.0 && now.duration_since(at).as_secs_f64() < 0.25 => {
++                let a = 1.0 - (-now.duration_since(at).as_secs_f64() / tau).exp();
++                // Large saccades settle promptly rather than sweeping across unrelated buttons.
++                if dot(prev, raw) < 0.94 { raw } else { norm(add(mul(prev, 1.0-a), mul(raw, a))) }
++            }
++            _ => raw,
++        };
++        self.filtered = Some((d, now));
++        self.last_valid = Some(now);
++        Some(Ray { o, d })
++    }
++    /// Only a fresh physical A rising edge can confirm. Invalid gaze, unavailable
++    /// controller input and opening a menu with A held cannot click anything.
++    pub fn confirm(&mut self, valid: bool) -> bool {
++        // Use the same raw XR controller snapshot as the original menu pointers,
++        // including in the pregame lobby where XInput polling is not guaranteed.
++        let mut input = cvr_xr::input::ControllerState::default();
++        // SAFETY: stack result of the declared ControllerState type.
++        let have_input = unsafe { cvr_xr::input::cvr_xr_controller_state(&mut input, true) };
++        let sample = have_input.then_some(input.buttons & 0x1000 != 0);
++        if !valid || sample.is_none() { self.armed = false; return false; }
++        if sample == Some(false) { self.armed = true; return false; }
++        let fire = self.armed;
++        self.armed = false;
++        fire
++    }
++}
++/// Same plane convention as VRMenuPointer. UV is the actual quad, not a desktop cursor.
++pub(super) fn intersect(ray: Ray, c: V3, r: V3, u: V3, w: f64, h: f64) -> Option<(f64,f64,f64)> {
++    let n = cross(r,u);
++    let front = dot(sub(ray.o,c),n);
++    let into = dot(ray.d,n);
++    if front <= 0.0 || into >= -0.001 || w <= 0.01 || h <= 0.01 { return None; }
++    let t = -front / into;
++    if !(t > 0.0 && t < 6.0) { return None; }
++    let hit = sub(add(ray.o,mul(ray.d,t)),c);
++    let x = 0.5 + dot(hit,r)/w;
++    let y = 0.5 - dot(hit,u)/h;
++    if !(0.0..=1.0).contains(&x) || !(0.0..=1.0).contains(&y) { return None; }
++    Some((x,y,t))
++}
+diff --git a/rust/crates/cvr-ffi/src/mechanics/lobby_holo.rs b/rust/crates/cvr-ffi/src/mechanics/lobby_holo.rs
+index 8c919fa..be34a14 100644
+--- a/rust/crates/cvr-ffi/src/mechanics/lobby_holo.rs
++++ b/rust/crates/cvr-ffi/src/mechanics/lobby_holo.rs
+@@ -456,6 +456,7 @@ pub(super) struct Holo {
+     stack: Vec<PanelRef>,
+     leaving: Vec<PanelRef>,
+     pub hands: [HandS; 2],
++    eye_pointer: super::eye_pointer::State,
+     captured: bool,
+     texts: Texts,
+     preview: Option<Preview>,
+@@ -473,6 +474,7 @@ impl Default for Holo {
+             stack: Vec::new(),
+             leaving: Vec::new(),
+             hands: Default::default(),
++            eye_pointer: Default::default(),
+             captured: false,
+             texts: Texts { back: "BACK".into() },
+             preview: None,
+@@ -1540,12 +1542,31 @@ fn gesture(l: &mut Lobby, hand: usize, pr: &PanelRef, t: &Touch, hh: Option<Hit>
+     l.holo.hands[hand].down = Some(d);
+ }
+ fn pointers(l: &mut Lobby) {
++    let gaze_on = l.holo.eye_pointer.wants_gaze();
++    if gaze_on != l.holo.eye_pointer.active {
++        for hand in 0..2 { release(l,hand,false); }
++        l.holo.hands = Default::default();
++        for h in &mut l.holo.hands { h.wait_release = true; }
++        l.holo.eye_pointer = Default::default();
++        l.holo.eye_pointer.active = gaze_on;
++    }
++    let gaze = if gaze_on { l.holo.eye_pointer.ray() } else { None };
+     let mut seen: [Option<(PanelRef, Touch)>; 2] = [None, None];
+     let stack = l.holo.stack.clone();
+     for pr in &stack {
+         let (ok, ts, slot) = {
+             let p = pr.borrow();
+-            (p.ready && p.alpha > 0.4 && (!p.window || p.grow >= 1.0), if p.ready && p.alpha > 0.4 && (!p.window || p.grow >= 1.0) { touches(&p) } else { [None, None] }, p.slot)
++            let ready = p.ready && p.alpha > 0.4 && (!p.window || p.grow >= 1.0);
++            let ts = if !ready { [None,None] } else if gaze_on {
++                let t = gaze.and_then(|ray| {
++                    let f = &p.frame;
++                    let (x,y,len) = super::eye_pointer::intersect(ray,f.c,f.r,f.u,f.w,f.h)?;
++                    let lay = p.lay();
++                    Some(Touch { x:x*lay.cw, y:y*lay.ch, tip:false, depth:0.0, trigger:0.0, len, origin:None, hit:None })
++                });
++                [None,t]
++            } else { touches(&p) };
++            (ready,ts,p.slot)
+         };
+         if !ok {
+             continue;
+@@ -1554,18 +1575,29 @@ fn pointers(l: &mut Lobby) {
+             let Some(t) = t else { continue };
+             let better = match &seen[hand] {
+                 None => true,
+-                Some((bp, bt)) => (t.tip && !bt.tip) || (t.tip == bt.tip && slot.abs() < bp.borrow().slot.abs()),
++                Some((bp, bt)) => if gaze_on { t.len < bt.len } else { (t.tip && !bt.tip) || (t.tip == bt.tip && slot.abs() < bp.borrow().slot.abs()) },
+             };
+             if better {
+                 seen[hand] = Some((pr.clone(), t));
+             }
+         }
+     }
++    let fire = gaze_on && l.holo.eye_pointer.confirm(seen[1].is_some());
+     let mut hovers: Vec<(PanelRef, Option<Hit>)> = Vec::new();
+     for hand in 0..2 {
+         if let Some((pr, t)) = &seen[hand] {
+             let mut hh = hit_at(&pr.borrow(), t.x, t.y);
+-            gesture(l, hand, pr, t, hh.clone());
++            if gaze_on {
++                if fire && hand == 1 && hh.is_some() {
++                    l.holo.hands[hand].wait_release = false;
++                    let tap = Touch { x:t.x,y:t.y,tip:false,depth:0.0,trigger:1.0,len:t.len,origin:None,hit:None };
++                    gesture(l,hand,pr,&tap,hh.clone());
++                    release(l,hand,true);
++                    // Selection may have closed the entire lobby menu.
++                    if l.holo.anchor.is_none() { return; }
++                    hh = if l.holo.stack.iter().any(|p| Rc::ptr_eq(p,pr)) { hit_at(&pr.borrow(),t.x,t.y) } else { None };
++                }
++            } else { gesture(l, hand, pr, t, hh.clone()); }
+             if l.holo.hands[hand].down.as_ref().is_some_and(|d| d.dragging) {
+                 hh = None;
+             }
+@@ -1591,11 +1623,11 @@ fn pointers(l: &mut Lobby) {
+             (l.holo.hands[hand].over, l.holo.hands[hand].at) = (None, None);
+         }
+     }
+-    capture(&mut l.holo, seen[0].is_some() || seen[1].is_some());
++    capture(&mut l.holo, gaze_on || seen[0].is_some() || seen[1].is_some());
+     let eye = sp::native::<[f32; 4]>("VRViewWorldPos", &[]).map(|v| [f64::from(v[0]), f64::from(v[1]), f64::from(v[2])]);
+     for hand in 0..2 {
+         let t = seen[hand].as_ref().map(|s| &s.1);
+-        let show = eye.is_some() && t.is_some_and(|t| !t.tip);
++        let show = !gaze_on && eye.is_some() && t.is_some_and(|t| !t.tip);
+         l.holo.beams.set(hand + 1, show, t.and_then(|t| t.origin), t.and_then(|t| t.hit), eye);
+         if super::reload_reach::on() {
+             super::reload_reach::ray_sample(hand, t.and_then(|t| t.origin), t.and_then(|t| t.hit), eye);
+@@ -1815,6 +1847,7 @@ pub(super) fn close(l: &mut Lobby) {
+     l.holo.leaving.clear();
+     (l.holo.anchor, l.holo.preview, l.holo.closing, l.holo.board) = (None, None, None, None);
+     l.holo.hands = Default::default();
++    l.holo.eye_pointer = Default::default();
+ }
+ pub(super) fn update(l: &mut Lobby, dt: f64) {
+     l.holo.time += dt;
+diff --git a/rust/crates/cvr-ffi/src/mechanics/menu_core.rs b/rust/crates/cvr-ffi/src/mechanics/menu_core.rs
+index 7b26684..813ef0c 100644
+--- a/rust/crates/cvr-ffi/src/mechanics/menu_core.rs
++++ b/rust/crates/cvr-ffi/src/mechanics/menu_core.rs
+@@ -347,6 +347,7 @@ pub(super) struct Menu {
+     pub beams: [Surf; 2],
+     pub section: Option<String>,
+     pub hands: [HandP; 2],
++    pub(super) eye_pointer: super::eye_pointer::State,
+     pub buttons: Vec<BtnRef>,
+     pub views: Vec<(String, MView)>,
+     pub hovered: Vec<BtnRef>,
+diff --git a/rust/crates/cvr-ffi/src/mechanics/menu_main.rs b/rust/crates/cvr-ffi/src/mechanics/menu_main.rs
+index b7907df..b254f88 100644
+--- a/rust/crates/cvr-ffi/src/mechanics/menu_main.rs
++++ b/rust/crates/cvr-ffi/src/mechanics/menu_main.rs
+@@ -1139,6 +1139,7 @@ pub(super) fn open(m: &mut Menu, cam: Option<Cam>, initial: Option<&str>) -> boo
+ }
+ pub(super) fn close(m: &mut Menu) {
+     m.column_action = None;
++    m.eye_pointer = super::eye_pointer::State::default();
+     if !m.open {
+         return;
+     }
+@@ -1445,6 +1446,44 @@ fn busy_with(p: &HandP, by: &str) -> bool {
+     p.drag_by == Some(by) || p.pend.as_ref().is_some_and(|g| g.by == by) || p.scroll.as_ref().is_some_and(|s| s.1 == by)
+ }
+ fn pointers(m: &mut Menu, cam: &Cam, c: V3, r: V3, u: V3) {
++    let gaze_on = m.eye_pointer.wants_gaze() && !matches!(m.section.as_deref(), Some("map" | "game_settings"));
++    if gaze_on != m.eye_pointer.active {
++        for hand in 1..=2 {
++            finish(m, hand, "finger", true);
++            finish(m, hand, "trigger", true);
++            m.hands[hand-1].stick.cancel();
++            m.hands[hand-1].last_d = None;
++            m.hands[hand-1].state = "idle";
++            // A held trigger must be released before hand control resumes.
++            m.hands[hand-1].trig = true;
++        }
++        m.eye_pointer = super::eye_pointer::State::default();
++        m.eye_pointer.active = gaze_on;
++    }
++    if gaze_on {
++        let hit = m.eye_pointer.ray().and_then(|ray| super::eye_pointer::intersect(ray,c,r,u,W,H));
++        let fire = m.eye_pointer.confirm(hit.is_some());
++        for i in 0..2 {
++            set_cursor(m,i,0.0,0.0,40.0,k::CYAN,0.0);
++            beam(m,i,false,[0.0;3],[0.0;3],0.0,cam);
++        }
++        let mut hover = Vec::new();
++        if let Some((x,y,_)) = hit {
++            let (x,y) = (x*CW,y*CH);
++            let b = button_at(m,x,y);
++            set_cursor(m,1,x,y,22.0,k::YELLOW,1.0);
++            if let Some(bb) = b.clone() { hover.push(bb); }
++            if fire && b.is_some() {
++                press(m,b,2,x,y,"trigger",None);
++                finish(m,2,"trigger",false);
++                if !m.open { return; }
++                // A click can rebuild the menu; never repaint stale button references.
++                hover = button_at(m,x,y).into_iter().collect();
++            }
++        }
++        update_pointer_hover(m,hover);
++        return;
++    }
+     // the body's pose not written (VRIK suspended for a scene): the pointers from the controllers about the game's camera
+     let scene = if sp::view_world().is_none() { super::menu_bits::active_camera() } else { None };
+     cvr_rig::vrik::vr_menu::set_scene_camera(scene.map(|(p, q)| ([p[0] as f32, p[1] as f32, p[2] as f32], q.map(|v| v as f32))));
+@@ -1589,6 +1628,12 @@ fn pointers(m: &mut Menu, cam: &Cam, c: V3, r: V3, u: V3) {
+         }
+         beam(m, hand - 1, ray_on, [f(origin[0]), f(origin[1]), f(origin[2])], [f(hit[0]), f(hit[1]), f(hit[2])], f(ray[2]), cam);
+     }
++    update_pointer_hover(m, hover);
++}
++fn update_pointer_hover(m: &mut Menu, mut hover: Vec<BtnRef>) {
++    let add_hover = |hover: &mut Vec<BtnRef>, b: &BtnRef| {
++        if !hover.iter().any(|h| Rc::ptr_eq(h, b)) { hover.push(b.clone()); }
++    };
+     // the tour's hovered button stays hovered while its step lasts (the pointers above would let it go next frame)
+     let held = TOUR_HOVER.with(|t| t.borrow().clone());
+     if let Some(key) = held {
+diff --git a/rust/crates/cvr-ffi/src/natives.rs b/rust/crates/cvr-ffi/src/natives.rs
+index 808c82b..7ddce58 100644
+--- a/rust/crates/cvr-ffi/src/natives.rs
++++ b/rust/crates/cvr-ffi/src/natives.rs
+@@ -685,6 +685,9 @@ static NATIVES: &[Native] = &[
+     now(c"VRIntroTakeBootNotice", VRIntroTakeBootNotice, Some(c"Bool"), &[p(c"Float", c"fade")]),
+     now(c"VRIntroHum", VRIntroHum, None, &[p(c"Bool", c"on"), p(c"Float", c"volume")]),
+     now(c"VRScannerAim", VRScannerAim, Some(c"Bool"), &[p(c"Vector4", c"point")]),
++    now(c"VRInteractionMenuOpen", crate::mechanics::eye_pointer::menu_open, Some(c"Bool"), &[]),
++    now(c"VRInteractionGaze", crate::mechanics::eye_pointer::gaze, Some(c"Vector4"), &[]),
++    now(c"VRInteractionEyeMenuSettings", crate::mechanics::eye_pointer::settings, Some(c"Bool"), &[p(c"Bool", c"on"), p(c"Float", c"smoothingMs")]),
+     now(c"VRScannerAimPose", VRScannerAimPose, Some(c"Bool"), &[p(c"Vector4", c"point")]),
+     now(c"VRReachAim", VRReachAim, Some(c"Bool"), &[p(c"Vector4", c"point")]),
+     now(c"VRReachUse", VRReachUse, Some(c"Bool"), &[p(c"Float", c"seconds")]),
+diff --git a/rust/crates/cvr-xr/src/eye_gaze.rs b/rust/crates/cvr-xr/src/eye_gaze.rs
+index 52aab4f..af2b041 100644
+--- a/rust/crates/cvr-xr/src/eye_gaze.rs
++++ b/rust/crates/cvr-xr/src/eye_gaze.rs
+@@ -659,6 +659,19 @@ fn sample_openxr_at(session: u64, view_space: u64, display_time: i64, sync_ok: b
+     st.publish(sample_valid, duplicate_sample);
+ }
+ 
++/// Fresh, real OpenXR gaze direction in VIEW space. Independent of rendering/foveation.
++/// Reject test injection, invalid samples and stale runtime data.
++pub fn interaction_direction() -> Option<[f32; 3]> {
++    let s = snapshot();
++    let now = qpc_now_us();
++    if !s.sample_valid || s.test_active || s.sample_us == 0 || now < s.sample_us || now - s.sample_us > 150_000 {
++        return None;
++    }
++    let n = s.dir.iter().map(|v| v * v).sum::<f32>().sqrt();
++    if !n.is_finite() || n < 0.001 || s.dir[2] >= -0.01 { return None; }
++    Some(s.dir.map(|v| v / n))
++}
++
+ /// Reads the latest published OpenXR eye-gaze snapshot.
+ pub fn snapshot() -> XrGazeSnapshot {
+     let guard = SNAPSHOT_LOCK.lock();

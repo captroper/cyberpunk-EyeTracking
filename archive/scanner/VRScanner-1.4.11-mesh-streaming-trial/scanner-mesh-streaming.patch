@@ -1,0 +1,202 @@
+diff --git a/rust/crates/cvr-ffi/src/mechanics/scanner_hud.rs b/rust/crates/cvr-ffi/src/mechanics/scanner_hud.rs
+index 9509fdc..d63630a 100644
+--- a/rust/crates/cvr-ffi/src/mechanics/scanner_hud.rs
++++ b/rust/crates/cvr-ffi/src/mechanics/scanner_hud.rs
+@@ -51,6 +51,7 @@ struct Scan {
+     framing_entity: u64,
+     framing_wait: f64,
+     framing_attempts: u8,
++    framing_requests: crate::vehicle_parts::ScannerMeshRequests,
+     framing_offsets: [[f64; 2]; PIECES],
+     /// The quickhack panel: the editor's input listener.
+     panel: Option<WeakHandle>,
+@@ -108,13 +109,14 @@ fn slot(idx: usize, comp: i32) -> f64 {
+ // The unit conversion and baseline clearances are empirical for the compact
+ // scanner layout (the textures/capture transforms differ). No pose changes.
+ const FRAMING_UNITS: f64 = 3000.0;
+-fn device_framing(ctrl: &Handle) -> Result<([[f64; 2]; PIECES], [f64; 4], usize), &'static str> {
++const FRAMING_ATTEMPTS: u8 = 6;
++fn device_framing(ctrl: &Handle, requests: &mut crate::vehicle_parts::ScannerMeshRequests) -> Result<([[f64; 2]; PIECES], [f64; 4], usize), &'static str> {
+     use super::view::{cross, norm, v3};
+     let selected = rt::field(ctrl, "m_scannedObject").ok_or("selected object unavailable")?.handle();
+     if selected.is_null() || !super::menu_rt::is_a(&selected, "Device") { return Err("not a device"); }
+     let slots = rt::obj(&selected, "FindComponentByName", &[A::Name(name_hash("UI_Slots"))]);
+     let anchor = crate::blade_natives::slot_frame(slots.instance, name_hash("UI_Interaction")).ok_or("scanner slot unavailable")?.position();
+-    let corners = crate::vehicle_parts::scanner_mesh_corners(&selected, anchor)?;
++    let corners = crate::vehicle_parts::scanner_mesh_corners(&selected, anchor, requests)?;
+     let cam = super::game_system("GetCameraSystem");
+     let eye = v3(super::belt::m::<[f32; 4]>(&cam, "GetActiveCameraPosition", &[]).map_err(|_| "camera unavailable")?);
+     let forward = norm([0,1,2].map(|k| anchor[k] as f64 - eye[k])).ok_or("invalid anchor direction")?;
+@@ -160,47 +162,68 @@ fn framing_offsets([l,t,r,b]: [f64; 4]) -> [[f64; 2]; PIECES] {
+ // anchor; brief streaming failures can retry without chasing current gaze.
+ fn tick_framing(dt: f64) {
+     let token = if super::braindance_hud::in_braindance() { None } else { cvr_render::hud_frame::scanner_layout_token() };
+-    let changed = with(|s| {
+-        if s.framing_token == token { return false; }
++    let (changed, retired) = with(|s| {
++        if s.framing_token == token { return (false, Vec::new()); }
+         s.framing_token = token;
+         s.framing_wait = 0.12;
+         s.framing_attempts = 0;
+         let changed = s.framing_offsets != [[0.0;2]; PIECES];
+         s.framing_offsets = [[0.0;2]; PIECES];
+-        changed
++        (changed, std::mem::take(&mut s.framing_requests))
+     });
++    // Giving back an engine resource can invoke engine code: outside SCAN's lock.
++    drop(retired);
+     if changed { apply_all(); }
+     if token.is_none() { return; }
+     let due = with(|s| {
+-        if s.framing_attempts >= 3 { return false; }
++        if s.framing_attempts >= FRAMING_ATTEMPTS { return None; }
+         s.framing_wait -= dt.max(0.0);
+-        if s.framing_wait > 0.0 { return false; }
++        if s.framing_wait > 0.0 { return None; }
+         s.framing_attempts += 1;
+         s.framing_wait = 0.35;
+-        true
++        Some((s.framing_entity, s.framing_attempts, std::mem::take(&mut s.framing_requests)))
+     });
+-    if !due { return; }
++    let Some((entity, attempt, mut requests)) = due else { return; };
+     let ctrl = with(|s| lock(&s.details_controller));
+     if ctrl.is_null() { return; }
+     let selected = rt::field(&ctrl, "m_scannedObject").map(|v| v.handle()).unwrap_or_else(Handle::null);
+-    let entity = with(|s| s.framing_entity);
+-    // The game's delayed selection callback and the Lua anchor may arrive on
+-    // different frames. Never apply a stale controller's geometry.
++    // Never apply geometry to a stale selection.
+     if selected.is_null() || entity == 0 || super::menu_rt::id(&selected, "GetEntityID", &[]) != entity { return; }
+     if !super::menu_rt::is_a(&selected, "Device") {
+-        with(|s| s.framing_attempts = 3);
++        with(|s| {
++            if s.framing_entity == entity && s.framing_token == token {
++                s.framing_attempts = FRAMING_ATTEMPTS;
++            }
++        });
+         log!("[scanner-framing] entity={} token={:?} non-device; baseline layout retained\n", entity, token);
+         return;
+     }
+-    match device_framing(&ctrl) {
++    let result = device_framing(&ctrl, &mut requests);
++    // A callback may have changed the selection during an engine call.
++    if !with(|s| s.framing_token == token && s.framing_entity == entity)
++        || cvr_render::hud_frame::scanner_layout_token() != token { return; }
++    match result {
+         Ok((offsets, edges, meshes)) => {
+-            with(|s| { s.framing_offsets = offsets; s.framing_attempts = 3; });
++            with(|s| { s.framing_offsets = offsets; s.framing_attempts = FRAMING_ATTEMPTS; });
+             log!("[scanner-framing] entity={} token={:?} meshes={} tangent_bounds={:?} offsets={:?}\n", entity, token, meshes, edges, offsets);
+             apply_all();
+             schedule_reapply();
+         }
+-        Err(reason) => log!("[scanner-framing] entity={} token={:?} bounds unavailable: {}; baseline layout retained\n", entity, token, reason),
++        Err(reason) => {
++            let retry = reason == "mesh resources pending" && attempt < FRAMING_ATTEMPTS;
++            log!("[scanner-framing] entity={} token={:?} attempt={}/{} requests={} reason={} retry={}; baseline layout retained\n",
++                entity, token, attempt, FRAMING_ATTEMPTS, requests.len(), reason, retry);
++            if retry {
++                // Move, rather than share, all outstanding strong references.
++                let retired = with(|s| std::mem::replace(&mut s.framing_requests, requests));
++                drop(retired);
++            } else {
++                with(|s| s.framing_attempts = FRAMING_ATTEMPTS);
++            }
++        }
+     }
++    // Any requests not moved into the next retry are dropped here.
++
+ }
+ /// VRPortScannerApply: the slot's translation and scale (halved in a braindance) about the piece's middle.
+ fn apply(idx: usize, w: &Handle) {
+@@ -671,15 +694,16 @@ fn scanned_changed(call: &mut Call) {
+     let scanning = entity != 0;
+     // Clear the last device's correction before registering a different target.
+     if !player_of(&c).is_null() {
+-        let changed = with(|s| {
+-            if s.framing_entity == entity { return false; }
++        let (changed, retired) = with(|s| {
++            if s.framing_entity == entity { return (false, Vec::new()); }
+             s.framing_entity = entity;
+             let changed = s.framing_offsets != [[0.0;2]; PIECES];
+             s.framing_offsets = [[0.0;2]; PIECES];
+             s.framing_attempts = 0;
+             s.framing_wait = 0.35;
+-            changed
++            (changed, std::mem::take(&mut s.framing_requests))
+         });
++        drop(retired);
+         if changed { apply_all(); }
+     }
+     register_details(&c);
+diff --git a/rust/crates/cvr-ffi/src/vehicle_parts.rs b/rust/crates/cvr-ffi/src/vehicle_parts.rs
+index e1b462d..6d9576e 100644
+--- a/rust/crates/cvr-ffi/src/vehicle_parts.rs
++++ b/rust/crates/cvr-ffi/src/vehicle_parts.rs
+@@ -100,10 +100,13 @@ fn bounds(path: u64) -> Option<Bounds> {
+     cache.push((path, b));
+     Some(b)
+ }
+-/// Scanner-only read of rigid mesh boxes. Reuse the same supported-build
+-/// component layout as vehicle interaction; never wait for streaming or read
+-/// a resource which is not a CMesh. Reject partial/oversized assemblies.
+-pub(crate) fn scanner_mesh_corners(entity: &Handle, anchor: [f32; 3]) -> Result<Vec<[f32; 3]>, &'static str> {
++/// Scanner-only requests owned by one selected device, released at completion,
++/// timeout or deselection. No synchronous resource waits.
++pub(crate) type ScannerMeshRequests = Vec<(u64, TokenRef)>;
++/// Reuse the vehicle component layout; request missing tokens and keep them
++/// alive across retries. Never read an unloaded/non-CMesh resource or return
++/// a partial assembly's bounds.
++pub(crate) fn scanner_mesh_corners(entity: &Handle, anchor: [f32; 3], requests: &mut ScannerMeshRequests) -> Result<Vec<[f32; 3]>, &'static str> {
+     let e = entity.instance;
+     if !crate::engine::cvr_game_build_supported() || crate::engine::cvr_game_build_overridden() || !is_a(e, "entEntity") {
+         return Err("unsupported build or entity class");
+@@ -111,14 +114,35 @@ pub(crate) fn scanner_mesh_corners(entity: &Handle, anchor: [f32; 3]) -> Result<
+     let all = components(e);
+     if all.len() > 256 { return Err("too many components"); }
+     let mut corners = Vec::new();
++    let mut pending = false;
++    let mut mesh_count = 0;
+     for c in all {
+         if !is_a(c, "entMeshComponent") || !unsafe { at::<bool>(c, COMPONENT_ENABLED) }
+             || unsafe { at::<u64>(c, MESH_CHUNKS) } == 0 { continue; }
+-        if corners.len() >= 32 * 8 { return Err("too many meshes"); }
+         let path = unsafe { at::<u64>(c, MESH_PATH) };
+         if path == 0 { continue; }
+-        let token = TokenRef::find(path);
+-        if !token.loaded() { return Err("mesh token unavailable"); }
++        mesh_count += 1;
++        if mesh_count > 32 { return Err("too many meshes"); }
++        let index = if let Some(i) = requests.iter().position(|(p, _)| *p == path) {
++            i
++        } else {
++            if requests.len() >= 32 { return Err("too many mesh requests"); }
++            let mut token = TokenRef::find(path);
++            let found = !token.is_null();
++            if !found { token = TokenRef::load_async(path); }
++            cvr_host::log!("[scanner-framing] mesh path={:016x} found={} requested={} null={} loaded={} failed={}\n",
++                path, found, !found, token.is_null(), token.loaded(), token.failed());
++            if token.is_null() { return Err("mesh request returned no token"); }
++            if token.path() != path { return Err("mesh token path mismatch"); }
++            requests.push((path, token));
++            requests.len() - 1
++        };
++        let token = &requests[index].1;
++        if token.failed() {
++            cvr_host::log!("[scanner-framing] mesh path={:016x} load failed\n", path);
++            return Err("mesh resource load failed");
++        }
++        if !token.loaded() { pending = true; continue; }
+         if !is_a(token.resource(), "CMesh") { return Err("resource is not CMesh"); }
+         let (lo, hi) = unsafe { (at::<[f32; 4]>(token.resource(), CMESH_BOX), at::<[f32; 4]>(token.resource(), CMESH_BOX + 16)) };
+         let (wt, scale) = unsafe { (crate::blade_natives::WorldTransform(at::<[u32; 8]>(c, PLACED_WORLD)), at::<[f32; 3]>(c, MESH_SCALE)) };
+@@ -138,7 +162,7 @@ pub(crate) fn scanner_mesh_corners(entity: &Handle, anchor: [f32; 3]) -> Result<
+             corners.push(world);
+         }
+     }
+-    if corners.is_empty() { Err("no enabled rigid mesh") } else { Ok(corners) }
++    if pending { Err("mesh resources pending") } else if corners.is_empty() { Err("no enabled rigid mesh") } else { Ok(corners) }
+ }
+ 
+ /// Distance: the point to the mesh's scaled bounds, in its own frame (a negative scale allowed; it only chooses).

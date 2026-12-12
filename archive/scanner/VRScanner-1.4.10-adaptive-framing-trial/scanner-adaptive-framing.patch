@@ -1,0 +1,255 @@
+diff --git a/rust/crates/cvr-ffi/src/mechanics/scanner_hud.rs b/rust/crates/cvr-ffi/src/mechanics/scanner_hud.rs
+index 941134c..9509fdc 100644
+--- a/rust/crates/cvr-ffi/src/mechanics/scanner_hud.rs
++++ b/rust/crates/cvr-ffi/src/mechanics/scanner_hud.rs
+@@ -46,6 +46,12 @@ struct Scan {
+     memory_mate: Option<WeakHandle>,
+     // Weak details controller for the current scanner object type.
+     details_controller: Option<WeakHandle>,
++    // Frozen device-only widget corrections for the current anchored selection.
++    framing_token: Option<u64>,
++    framing_entity: u64,
++    framing_wait: f64,
++    framing_attempts: u8,
++    framing_offsets: [[f64; 2]; PIECES],
+     /// The quickhack panel: the editor's input listener.
+     panel: Option<WeakHandle>,
+     editing: bool,
+@@ -98,21 +104,103 @@ fn slot(idx: usize, comp: i32) -> f64 {
+     super::belt::native::<f32>("VRScannerSlotGet", &[Value::Int32(idx as i32), Value::Int32(comp)]).map_or(0.0, f64::from)
+ }
+ 
+-// Additional device-only data-panel translation in authored widget units.
+-// Preserve the user's slot, capture size, pose, gaze and parallax settings.
+-const DEVICE_DETAILS_Y: f64 = 200.0;
+-fn device_details_y() -> f64 {
++// First adaptive trial: projected rigid mesh boxes around the *existing* slot.
++// The unit conversion and baseline clearances are empirical for the compact
++// scanner layout (the textures/capture transforms differ). No pose changes.
++const FRAMING_UNITS: f64 = 3000.0;
++fn device_framing(ctrl: &Handle) -> Result<([[f64; 2]; PIECES], [f64; 4], usize), &'static str> {
++    use super::view::{cross, norm, v3};
++    let selected = rt::field(ctrl, "m_scannedObject").ok_or("selected object unavailable")?.handle();
++    if selected.is_null() || !super::menu_rt::is_a(&selected, "Device") { return Err("not a device"); }
++    let slots = rt::obj(&selected, "FindComponentByName", &[A::Name(name_hash("UI_Slots"))]);
++    let anchor = crate::blade_natives::slot_frame(slots.instance, name_hash("UI_Interaction")).ok_or("scanner slot unavailable")?.position();
++    let corners = crate::vehicle_parts::scanner_mesh_corners(&selected, anchor)?;
++    let cam = super::game_system("GetCameraSystem");
++    let eye = v3(super::belt::m::<[f32; 4]>(&cam, "GetActiveCameraPosition", &[]).map_err(|_| "camera unavailable")?);
++    let forward = norm([0,1,2].map(|k| anchor[k] as f64 - eye[k])).ok_or("invalid anchor direction")?;
++    let right = norm(cross(forward, [0.0,0.0,1.0])).ok_or("vertical anchor")?;
++    let up = norm(cross(right, forward)).ok_or("invalid projection basis")?;
++    let dot = |a: [f64; 3], b: [f64; 3]| (0..3).map(|k| a[k]*b[k]).sum::<f64>();
++    let mut edges = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
++    for point in &corners {
++        let ray = [0,1,2].map(|k| point[k] as f64 - eye[k]);
++        let z = dot(ray, forward);
++        if !z.is_finite() || z < 0.2 { return Err("mesh too near camera"); }
++        let x = dot(ray, right) / z;
++        let y = -dot(ray, up) / z;
++        if !x.is_finite() || !y.is_finite() { return Err("invalid projection"); }
++        edges[0] = edges[0].min(x); edges[1] = edges[1].min(y);
++        edges[2] = edges[2].max(x); edges[3] = edges[3].max(y);
++    }
++    // Reject giant devices, tiny/degenerate boxes, and a slot far outside the
++    // measured geometry. The NPC layout and unsupported devices stay original.
++    let [l,t,r,b] = edges;
++    if r-l < 0.003 || b-t < 0.003 || edges.iter().any(|v| !v.is_finite() || v.abs() > 0.5)
++        || l > 0.06 || r < -0.06 || t > 0.06 || b < -0.06 { return Err("implausible projected bounds"); }
++    Ok((framing_offsets(edges), edges, corners.len() / 8))
++}
++fn framing_offsets([l,t,r,b]: [f64; 4]) -> [[f64; 2]; PIECES] {
++    let left = (-l * FRAMING_UNITS).max(0.0);
++    let right = (r * FRAMING_UNITS).max(0.0);
++    let top = (-t * FRAMING_UNITS).max(0.0);
++    let bottom = (b * FRAMING_UNITS).max(0.0);
++    let cx = ((l+r)*0.5*FRAMING_UNITS).clamp(-180.0,180.0);
++    let cy = ((t+b)*0.5*FRAMING_UNITS).clamp(-180.0,180.0);
++    let mut offsets = [[0.0;2]; PIECES];
++    // Relative to the existing user-configured layout, not a new HUD preset.
++    // Keep data near the right edge, shift hacks left, center the top and
++    // bottom groups on the object, and move them away from its visible box.
++    offsets[1] = [((right-260.0).max(0.0)).min(350.0), (200.0+cy).clamp(-100.0,420.0)];
++    offsets[4] = [cx, (160.0-top).clamp(-400.0,140.0)];
++    offsets[5] = [-(left+100.0).clamp(100.0,500.0), (80.0+cy).clamp(-120.0,280.0)];
++    offsets[6] = [cx, (bottom+180.0).clamp(180.0,550.0)];
++    offsets
++}
++// No device offsets until an entity-depth anchor is active. Freeze once per
++// anchor; brief streaming failures can retry without chasing current gaze.
++fn tick_framing(dt: f64) {
++    let token = if super::braindance_hud::in_braindance() { None } else { cvr_render::hud_frame::scanner_layout_token() };
++    let changed = with(|s| {
++        if s.framing_token == token { return false; }
++        s.framing_token = token;
++        s.framing_wait = 0.12;
++        s.framing_attempts = 0;
++        let changed = s.framing_offsets != [[0.0;2]; PIECES];
++        s.framing_offsets = [[0.0;2]; PIECES];
++        changed
++    });
++    if changed { apply_all(); }
++    if token.is_none() { return; }
++    let due = with(|s| {
++        if s.framing_attempts >= 3 { return false; }
++        s.framing_wait -= dt.max(0.0);
++        if s.framing_wait > 0.0 { return false; }
++        s.framing_attempts += 1;
++        s.framing_wait = 0.35;
++        true
++    });
++    if !due { return; }
+     let ctrl = with(|s| lock(&s.details_controller));
+-    if ctrl.is_null() || super::braindance_hud::in_braindance() {
+-        return 0.0;
+-    }
++    if ctrl.is_null() { return; }
+     let selected = rt::field(&ctrl, "m_scannedObject").map(|v| v.handle()).unwrap_or_else(Handle::null);
+-    if selected.is_null() {
+-        return 0.0;
++    let entity = with(|s| s.framing_entity);
++    // The game's delayed selection callback and the Lua anchor may arrive on
++    // different frames. Never apply a stale controller's geometry.
++    if selected.is_null() || entity == 0 || super::menu_rt::id(&selected, "GetEntityID", &[]) != entity { return; }
++    if !super::menu_rt::is_a(&selected, "Device") {
++        with(|s| s.framing_attempts = 3);
++        log!("[scanner-framing] entity={} token={:?} non-device; baseline layout retained\n", entity, token);
++        return;
++    }
++    match device_framing(&ctrl) {
++        Ok((offsets, edges, meshes)) => {
++            with(|s| { s.framing_offsets = offsets; s.framing_attempts = 3; });
++            log!("[scanner-framing] entity={} token={:?} meshes={} tangent_bounds={:?} offsets={:?}\n", entity, token, meshes, edges, offsets);
++            apply_all();
++            schedule_reapply();
++        }
++        Err(reason) => log!("[scanner-framing] entity={} token={:?} bounds unavailable: {}; baseline layout retained\n", entity, token, reason),
+     }
+-    let kind = rt::field(&ctrl, "m_scannedObjectType").and_then(|v| v.num());
+-    let device = crate::script_call::enum_value("ScannerObjectType", "DEVICE").map(|v| v as f64);
+-    if device.is_some() && kind == device { DEVICE_DETAILS_Y } else { 0.0 }
+ }
+ /// VRPortScannerApply: the slot's translation and scale (halved in a braindance) about the piece's middle.
+ fn apply(idx: usize, w: &Handle) {
+@@ -135,8 +223,8 @@ fn apply(idx: usize, w: &Handle) {
+         (6, n) if n == name_hash("network_scan") => 1700.0,
+         _ => 0.0,
+     };
+-    let extra_y = if idx == 1 { device_details_y() } else { 0.0 };
+-    ink::v2(w, "SetTranslation", slot(idx, 0), base_y + slot(idx, 1) + extra_y);
++    let [dx,dy] = with(|s| s.framing_offsets[idx]);
++    ink::v2(w, "SetTranslation", slot(idx, 0) + dx, base_y + slot(idx, 1) + dy);
+     // a slot scale of 1 means "do not touch it": the quickhack panel is halved in its asset
+     if (scale - 1.0).abs() > 0.001 {
+         ink::v2(w, "SetScale", scale, scale);
+@@ -579,7 +667,21 @@ fn panel_action(call: &mut Call) {
+ /// scannerDetailsGameController.OnScannedObjectChanged: the editor's key listened for only while scanning.
+ fn scanned_changed(call: &mut Call) {
+     let c = call.this();
+-    let scanning = call.arg_u64(0) != 0;
++    let entity = call.arg_u64(0);
++    let scanning = entity != 0;
++    // Clear the last device's correction before registering a different target.
++    if !player_of(&c).is_null() {
++        let changed = with(|s| {
++            if s.framing_entity == entity { return false; }
++            s.framing_entity = entity;
++            let changed = s.framing_offsets != [[0.0;2]; PIECES];
++            s.framing_offsets = [[0.0;2]; PIECES];
++            s.framing_attempts = 0;
++            s.framing_wait = 0.35;
++            changed
++        });
++        if changed { apply_all(); }
++    }
+     register_details(&c);
+     let panel = with(|s| lock(&s.panel));
+     if scanning {
+@@ -608,8 +710,6 @@ fn details_type_changed(call: &mut Call) {
+     }
+     register_details(&ctrl);
+     schedule_reapply();
+-    let kind = rt::field(&ctrl, "m_scannedObjectType").and_then(|v| v.num());
+-    log!("[scanner-device-layout] type={:?} extra_y={:.1}\n", kind, device_details_y());
+ }
+ 
+ /// The hooks, in reds_hooks' table.
+@@ -634,6 +734,7 @@ pub(super) const HOOKS: [(&str, &str, crate::script_hooks::Kind, crate::script_h
+ 
+ /// Every frame: the pending re-applies, and the self-test.
+ pub(super) fn tick(dt: f64) {
++    tick_framing(dt);
+     let due = with(|s| {
+         if s.reapply.is_empty() {
+             return false;
+diff --git a/rust/crates/cvr-ffi/src/vehicle_parts.rs b/rust/crates/cvr-ffi/src/vehicle_parts.rs
+index e1bca6c..e1b462d 100644
+--- a/rust/crates/cvr-ffi/src/vehicle_parts.rs
++++ b/rust/crates/cvr-ffi/src/vehicle_parts.rs
+@@ -100,6 +100,47 @@ fn bounds(path: u64) -> Option<Bounds> {
+     cache.push((path, b));
+     Some(b)
+ }
++/// Scanner-only read of rigid mesh boxes. Reuse the same supported-build
++/// component layout as vehicle interaction; never wait for streaming or read
++/// a resource which is not a CMesh. Reject partial/oversized assemblies.
++pub(crate) fn scanner_mesh_corners(entity: &Handle, anchor: [f32; 3]) -> Result<Vec<[f32; 3]>, &'static str> {
++    let e = entity.instance;
++    if !crate::engine::cvr_game_build_supported() || crate::engine::cvr_game_build_overridden() || !is_a(e, "entEntity") {
++        return Err("unsupported build or entity class");
++    }
++    let all = components(e);
++    if all.len() > 256 { return Err("too many components"); }
++    let mut corners = Vec::new();
++    for c in all {
++        if !is_a(c, "entMeshComponent") || !unsafe { at::<bool>(c, COMPONENT_ENABLED) }
++            || unsafe { at::<u64>(c, MESH_CHUNKS) } == 0 { continue; }
++        if corners.len() >= 32 * 8 { return Err("too many meshes"); }
++        let path = unsafe { at::<u64>(c, MESH_PATH) };
++        if path == 0 { continue; }
++        let token = TokenRef::find(path);
++        if !token.loaded() { return Err("mesh token unavailable"); }
++        if !is_a(token.resource(), "CMesh") { return Err("resource is not CMesh"); }
++        let (lo, hi) = unsafe { (at::<[f32; 4]>(token.resource(), CMESH_BOX), at::<[f32; 4]>(token.resource(), CMESH_BOX + 16)) };
++        let (wt, scale) = unsafe { (crate::blade_natives::WorldTransform(at::<[u32; 8]>(c, PLACED_WORLD)), at::<[f32; 3]>(c, MESH_SCALE)) };
++        let q = wt.orientation();
++        let pos = wt.position();
++        let n = q.iter().map(|x| x*x).sum::<f32>();
++        if !n.is_finite() || (n - 1.0).abs() > 0.02 || (0..3).any(|k| !lo[k].is_finite() || !hi[k].is_finite()
++            || hi[k] < lo[k] || !scale[k].is_finite() || scale[k].abs() < 0.0001 || scale[k].abs() > 20.0) {
++            return Err("invalid mesh bounds or transform");
++        }
++        for mask in 0..8 {
++            let local = [0,1,2].map(|k| (if mask & (1 << k) == 0 { lo[k] } else { hi[k] }) * scale[k]);
++            let rotated = crate::blade_natives::qrot(&q, &local);
++            let world = [0,1,2].map(|k| pos[k] + rotated[k]);
++            let distance2 = (0..3).map(|k| (world[k] - anchor[k]).powi(2)).sum::<f32>();
++            if !distance2.is_finite() || distance2 > 36.0 { return Err("mesh too far from scanner slot"); }
++            corners.push(world);
++        }
++    }
++    if corners.is_empty() { Err("no enabled rigid mesh") } else { Ok(corners) }
++}
++
+ /// Distance: the point to the mesh's scaled bounds, in its own frame (a negative scale allowed; it only chooses).
+ fn distance(mesh: *const c_void, b: &Bounds, point: &[f32; 4]) -> f32 {
+     // SAFETY: the component's world transform and visual scale.
+diff --git a/rust/crates/cvr-render/src/hud_frame.rs b/rust/crates/cvr-render/src/hud_frame.rs
+index 219eeab..a8f6259 100644
+--- a/rust/crates/cvr-render/src/hud_frame.rs
++++ b/rust/crates/cvr-render/src/hud_frame.rs
+@@ -195,6 +195,14 @@ pub fn scanner_anchor_request_at(token: i32, view: Option<[f32; 4]>) -> bool {
+     r.seen = (token != 0).then(std::time::Instant::now);
+     true
+ }
++// Read-only gate for device layout. Keep the anchor pose and renderer unchanged.
++pub fn scanner_layout_token() -> Option<u64> {
++    let r = lock(&SCANNER_REQUEST);
++    (r.token != 0 && r.origin == cvr_xr::tracking::origin_serial()
++        && r.depth.is_some() && r.seen.is_some_and(|at| at.elapsed().as_millis() <= 250))
++        .then_some(r.serial)
++}
++
+ fn scanner_anchor_snapshot(origin: u64) -> Option<(u64, Option<Vec3>, Option<f32>, Option<Vec3>)> {
+     let mut r = lock(&SCANNER_REQUEST);
+     if r.token == 0 || r.origin != origin || !r.seen.is_some_and(|at| at.elapsed().as_millis() <= 250) { return None; }

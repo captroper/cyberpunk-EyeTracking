@@ -1,0 +1,5 @@
+VRScanner 1.4.4 projection diagnostics (logging only)
+Requires the 1.4.3 native DLL. Based on 1.4.4 Lua; no behavior or settings changes.
+Extract into Cyberpunk 2077 root while closed. Back up current init.lua first.
+Logs [VRScannerProjection] on new anchor requests: camera origin, basis, same-frame raw gaze, world-ray round trip, previous acquisition, and requested anchor angles.
+Compare same target with head centered, left/right, up/down. Do not change settings.

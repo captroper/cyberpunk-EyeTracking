@@ -1,0 +1,44 @@
+diff --git a/rust/crates/cvr-ffi/src/mechanics/scanner_hud.rs b/rust/crates/cvr-ffi/src/mechanics/scanner_hud.rs
+index a04a2b2..1029e9f 100644
+--- a/rust/crates/cvr-ffi/src/mechanics/scanner_hud.rs
++++ b/rust/crates/cvr-ffi/src/mechanics/scanner_hud.rs
+@@ -170,9 +170,7 @@ fn framing_offsets([l,t,r,b]: [f64; 4]) -> [[f64; 2]; PIECES] {
+ // No device offsets until an entity-depth anchor is active. Freeze once per
+ // anchor; brief streaming failures can retry without chasing current gaze.
+ fn tick_framing(dt: f64) {
+-    // Check the cheap anchor gate first; avoid game script calls when inactive.
+-    let token = cvr_render::hud_frame::scanner_layout_token()
+-        .filter(|_| !super::braindance_hud::in_braindance());
++    let token = if super::braindance_hud::in_braindance() { None } else { cvr_render::hud_frame::scanner_layout_token() };
+     let (changed, retired) = with(|s| {
+         if s.framing_token == token { return (false, Vec::new()); }
+         s.framing_token = token;
+@@ -209,25 +207,21 @@ fn tick_framing(dt: f64) {
+         log!("[scanner-framing] entity={} token={:?} non-device; baseline layout retained\n", entity, token);
+         return;
+     }
+-    let geometry_start = std::time::Instant::now();
+     let result = device_framing(&ctrl, &mut requests);
+-    let geometry_us = geometry_start.elapsed().as_micros();
+     // A callback may have changed the selection during an engine call.
+     if !with(|s| s.framing_token == token && s.framing_entity == entity)
+         || cvr_render::hud_frame::scanner_layout_token() != token { return; }
+     match result {
+         Ok((offsets, edges, meshes)) => {
+             with(|s| { s.framing_offsets = offsets; s.framing_attempts = FRAMING_ATTEMPTS; });
+-            let apply_start = std::time::Instant::now();
++            log!("[scanner-framing] entity={} token={:?} meshes={} tangent_bounds={:?} offsets={:?}\n", entity, token, meshes, edges, offsets);
+             apply_all();
+             schedule_reapply();
+-            let apply_us = apply_start.elapsed().as_micros();
+-            log!("[scanner-framing] entity={} token={:?} meshes={} tangent_bounds={:?} offsets={:?} geometry_us={} apply_us={}\n", entity, token, meshes, edges, offsets, geometry_us, apply_us);
+         }
+         Err(reason) => {
+             let retry = (reason == "mesh resources pending" || reason == "camera unavailable") && attempt < FRAMING_ATTEMPTS;
+-            log!("[scanner-framing] entity={} token={:?} attempt={}/{} requests={} reason={} retry={} geometry_us={}; baseline layout retained\n",
+-                entity, token, attempt, FRAMING_ATTEMPTS, requests.len(), reason, retry, geometry_us);
++            log!("[scanner-framing] entity={} token={:?} attempt={}/{} requests={} reason={} retry={}; baseline layout retained\n",
++                entity, token, attempt, FRAMING_ATTEMPTS, requests.len(), reason, retry);
+             if retry {
+                 // Move, rather than share, all outstanding strong references.
+                 let retired = with(|s| std::mem::replace(&mut s.framing_requests, requests));

@@ -1,0 +1,4 @@
+VRScanner 1.4.4 — Entity-centered anchor (requires installed 1.4.3 DLL).
+Only init.lua changes. Extract into the game root. No compile, DLL, REDscript, INI, or settings changes.
+Snapshot the selected object's authored UI_Slots/UI_Interaction world position at acquisition. If unavailable, try the chest slot on a puppet, then the entity world origin; invalid or missing points fall back to the existing acquisition ray. No changes to VRScannerAim, retention, or native rendering. The slot is not a guaranteed geometric mesh center and the interface is still a fixed tracking-space panel, not a dynamic object-bounds frame.
+Diagnostic [VRScannerCenter] logs selected ID, chosen source, world anchor, entity origin, original acquisition point. Use the CET mod log to inspect source. Mocked tests and Lua syntax passed; actual CET slot access and in-game alignment remain unverified.

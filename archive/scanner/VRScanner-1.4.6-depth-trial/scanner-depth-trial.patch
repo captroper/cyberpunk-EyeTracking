@@ -1,0 +1,127 @@
+diff --git a/rust/crates/cvr-render/src/hud_frame.rs b/rust/crates/cvr-render/src/hud_frame.rs
+--- a/rust/crates/cvr-render/src/hud_frame.rs
++++ b/rust/crates/cvr-render/src/hud_frame.rs
+@@ -68,6 +68,8 @@
+ extern "C" {
+     /// The body's follow offset (cvr-rig).
+     fn cvr_body_yaw_follow_offset() -> f32;
++    // cvr-rig: game-world units per tracking-space metre.
++    fn cvr_camera_world_scale() -> f32;
+     /// The wheel's anchor for the vehicle's map (cvr-rig): false when nothing is being driven or it is stale.
+     fn cvr_anim_wheel_read_minimap_anchor(origin: u64, out: *mut VehicleMinimapAnchor) -> bool;
+     fn cvr_pose_node_current(out: *mut c_void);
+@@ -123,8 +125,11 @@
+     seen: Option<std::time::Instant>,
+     origin: u64,
+     direction: Option<Vec3>,
+-}
+-static SCANNER_REQUEST: Mutex<ScannerRequest> = Mutex::new(ScannerRequest { token: 0, serial: 0, seen: None, origin: 0, direction: None });
++    depth: Option<f32>,
++    probe_at: Option<std::time::Instant>,
++    probe: Option<Vec3>,
++}
++static SCANNER_REQUEST: Mutex<ScannerRequest> = Mutex::new(ScannerRequest { token: 0, serial: 0, seen: None, origin: 0, direction: None, depth: None, probe_at: None, probe: None });
+ 
+ fn unit_direction(d: Vec3) -> Option<Vec3> {
+     let n = (d.x * d.x + d.y * d.y + d.z * d.z).sqrt();
+@@ -163,20 +168,42 @@
+         } else { None };
+         r.serial = r.serial.wrapping_add(1);
+         r.direction = direction;
++        // The existing ABI uses w=1 for a direction-only request. The trial
++        // sends w=1+distance in game metres only for a valid entity reference.
++        r.depth = if token != 0 {
++            view.and_then(|d| {
++                let distance = d[3] - 1.0;
++                let scale = unsafe { cvr_camera_world_scale() };
++                let depth = distance / scale;
++                (distance.is_finite() && distance > 0.05 && scale.is_finite() && scale > 0.0
++                    && depth.is_finite() && depth > 0.0).then(|| depth.clamp(0.75, 30.0))
++            })
++        } else { None };
++        r.probe_at = None;
++        r.probe = None;
+         r.origin = origin;
++    }
++    // Observe the live world-reference ray without altering the frozen anchor.
++    // At most four samples per second; the two threads' poses are not synchronized.
++    if token != 0 && r.probe_at.is_none_or(|at| at.elapsed().as_millis() >= 250) {
++        r.probe = view.and_then(|d| tracking_direction(d, origin));
++        r.probe_at = Some(std::time::Instant::now());
+     }
+     r.token = token;
+     r.seen = (token != 0).then(std::time::Instant::now);
+     true
+ }
+-fn scanner_anchor_snapshot(origin: u64) -> Option<(u64, Option<Vec3>)> {
+-    let r = lock(&SCANNER_REQUEST);
+-    (r.token != 0 && r.origin == origin && r.seen.is_some_and(|at| at.elapsed().as_millis() <= 250)).then_some((r.serial, r.direction))
++fn scanner_anchor_snapshot(origin: u64) -> Option<(u64, Option<Vec3>, Option<f32>, Option<Vec3>)> {
++    let mut r = lock(&SCANNER_REQUEST);
++    if r.token == 0 || r.origin != origin || !r.seen.is_some_and(|at| at.elapsed().as_millis() <= 250) { return None; }
++    let probe = r.probe.take();
++    Some((r.serial, r.direction, r.depth, probe))
+ }
+ 
+ // Rotate the entire original canvas around the viewer to the acquired target
+-// direction. No change to panel size, depth setting, or relative sprite offsets.
+-fn scanner_target_panel(mut panel: Panel, head: Vec3, direction: Vec3) -> Option<Panel> {
++// direction. For the depth trial, keep the angular size at acquisition but
++// use a real stereo plane at the entity distance. Other panels are untouched.
++fn scanner_target_panel(mut panel: Panel, head: Vec3, direction: Vec3, depth: Option<f32>) -> Option<Panel> {
+     let d = unit_direction(direction)?;
+     let local = rotate_vector(conjugate_quat(panel.orientation), d);
+     // Shortest rotation from local forward (-Z) to the requested ray.
+@@ -190,7 +217,17 @@
+         + (panel.position.z - head.z) * forward.z;
+     if !distance.is_finite() || distance <= 0.0 { return None; }
+     panel.orientation = multiply_quat(panel.orientation, turn);
+-    panel.position = Vec3 { x: head.x + d.x * distance, y: head.y + d.y * distance, z: head.z + d.z * distance };
++    let placed_depth = depth.unwrap_or(distance);
++    if depth.is_some() {
++        // The size/depth ratio determines the angular extent of this plane.
++        let ratio = placed_depth / distance;
++        panel.width *= ratio;
++        panel.height *= ratio;
++        // A physically fixed plane is the same object for both eyes; do not
++        // cancel the eye offset as the head-following scanner normally does.
++        panel.infinity = false;
++    }
++    panel.position = Vec3 { x: head.x + d.x * placed_depth, y: head.y + d.y * placed_depth, z: head.z + d.z * placed_depth };
+     panel.drawable().then_some(panel)
+ }
+ 
+@@ -307,18 +344,29 @@
+         // SURVEILLANCE is shared with cameras and sniper HUDs. Only ever anchor
+         // a nonempty, masked frame whose actual captured sprites are scanner-only.
+         if channel == place::SURVEILLANCE && canvas.scanner_only && !canvas.empty && canvas.masked {
+-            if let Some((serial, direction)) = scanner_request {
++            if let Some((serial, direction, depth, probe)) = scanner_request {
+                 if scanner_anchor.is_none() {
+                     let anchored = match direction {
+-                        Some(d) => scanner_target_panel(panel, frame.position, d),
++                        Some(d) => scanner_target_panel(panel, frame.position, d, depth),
+                         None => Some(panel), // legacy 1.4.1 request only
+                     };
+                     if let Some(anchored) = anchored {
+-                        cvr_host::log!("[scanner-anchor] pose acquired serial={serial} origin={origin} target_direction={direction:?}\n");
++                        cvr_host::log!("[scanner-anchor] pose acquired serial={serial} origin={origin} target_direction={direction:?} target_depth={depth:?}\n");
++                        cvr_host::log!("[scanner-depth] acquired serial={serial} head={:?} old_center={:?} new_center={:?} old_size={}x{} new_size={}x{} infinity={}\n", frame.position, panel.position, anchored.position, panel.width, panel.height, anchored.width, anchored.height, anchored.infinity);
+                         *scanner_anchor = Some((serial, origin, anchored));
+                     }
+                 }
+-                if let Some(held) = scanner_anchor.as_ref() { panel = held.2; }
++                if let Some(held) = scanner_anchor.as_ref() {
++                    panel = held.2;
++                    if let Some(expected) = probe {
++                        let delta = Vec3 { x: panel.position.x - frame.position.x, y: panel.position.y - frame.position.y, z: panel.position.z - frame.position.z };
++                        if let Some(actual) = unit_direction(delta) {
++                            let cos = (actual.x * expected.x + actual.y * expected.y + actual.z * expected.z).clamp(-1.0, 1.0);
++                            let error = cos.acos().to_degrees();
++                            cvr_host::log!("[scanner-depth] sample serial={serial} head={:?} head_q={:?} center={:?} expected={expected:?} actual={actual:?} error_deg={error:.3} infinity={}\n", frame.position, frame.orientation, panel.position, panel.infinity);
++                        }
++                    }
++                }
+             }
+         }
+         if channel == place::MAIN {

@@ -1,0 +1,76 @@
+diff --git a/rust/crates/cvr-ffi/src/hud_natives.rs b/rust/crates/cvr-ffi/src/hud_natives.rs
+--- a/rust/crates/cvr-ffi/src/hud_natives.rs
++++ b/rust/crates/cvr-ffi/src/hud_natives.rs
+@@ -214,6 +214,7 @@
+     } else if name == entry_hash(b"camera_hud")
+         || name == entry_hash(b"scanner")
+         || name == entry_hash(b"scanner_details")
++        || name == entry_hash(b"quickhacks")
+     {
+         SURVEILLANCE
+     } else if sniper_nest && name == entry_hash(b"briefing_sequence_player") {
+@@ -265,7 +266,7 @@
+ }
+ /// cvr::hud::NeedsSeparateWindow.
+ fn needs_separate_window(name: u64) -> bool {
+-    const NAMES: [&[u8]; 15] = [
++    const NAMES: [&[u8]; 16] = [
+         b"new_phone",
+         b"songbird_holocall",
+         b"subtitles",
+@@ -279,6 +280,9 @@
+         b"q304_imprint_active_indicator",
+         b"briefing_sequence_player",
+         b"scanner_details",
++        // This exact entry was confirmed as the quickhack controller root in 1.4.1.
++        // Its fullscreen layout is captured through the same engine-owned slot as scanner data.
++        b"quickhacks",
+         b"camera_hud",
+         b"scanner",
+         b"hit marker",
+@@ -1911,6 +1915,13 @@
+                     || has_visible_content(at::<usize>(e, ENTRY_ROOT_WIDGET), 0);
+                 timing(4, now_qpc() - t_content);
+                 if content {
++                    // Confirm an actual texture lease and valid geometry, not merely an entry flag.
++                    if name == entry_hash(b"quickhacks") {
++                        static QUICKHACK_CAPTURED: AtomicBool = AtomicBool::new(false);
++                        if !QUICKHACK_CAPTURED.swap(true, Relaxed) {
++                            log::write(&format!("[scanner-anchor] quickhacks captured channel={channel} texture={tw:.0}x{th:.0} rect=({:.1},{:.1},{:.1},{:.1}) canvas={}x{}\n", rect.x, rect.y, rect.width, rect.height, width, height));
++                        }
++                    }
+                     snapshots[group].sprites.push(sprite);
+                     timing(7, 1);
+                     if quest_in_map {
+diff --git a/rust/crates/cvr-gpu/src/hud_panel.rs b/rust/crates/cvr-gpu/src/hud_panel.rs
+--- a/rust/crates/cvr-gpu/src/hud_panel.rs
++++ b/rust/crates/cvr-gpu/src/hud_panel.rs
+@@ -721,7 +721,7 @@
+     fn hash(bytes: &[u8]) -> u64 {
+         bytes.iter().fold(14695981039346656037u64, |h, b| (h ^ u64::from(*b)).wrapping_mul(1099511628211))
+     }
+-    name == hash(b"scanner") || name == hash(b"scanner_details")
++    name == hash(b"scanner") || name == hash(b"scanner_details") || name == hash(b"quickhacks")
+ }
+ 
+ /// Capture: the channel's newest snapshot drawn into a free slot on `queue` and published as its latest frame.
+diff --git a/rust/crates/cvr-ffi/src/mechanics/hud_panel.rs b/rust/crates/cvr-ffi/src/mechanics/hud_panel.rs
+--- a/rust/crates/cvr-ffi/src/mechanics/hud_panel.rs
++++ b/rust/crates/cvr-ffi/src/mechanics/hud_panel.rs
+@@ -67,7 +67,7 @@
+ static FOUND_PENDING: Mutex<Option<String>> = Mutex::new(None);
+ 
+ /// The HUD controllers whose roots get a crop of their own.
+-const PHONE_CLASSES: [&str; 13] = [
++const PHONE_CLASSES: [&str; 14] = [
+     "NewHudPhoneGameController",
+     "HudPhoneGameController",
+     "HotkeysWidgetController",
+@@ -76,6 +76,7 @@
+     "gameuiPanzerHUDGameController",
+     "gameuiBriefingGameController",
+     "scannerDetailsGameController",
++    "QuickhacksListGameController",
+     "hudCameraController",
+     "hudSniperNestController",
+     "gameuiScannerGameController",

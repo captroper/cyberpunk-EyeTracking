@@ -1,0 +1,468 @@
+-- VRInteractionPointer 1.3 gaze visuals. Requires the existing 1.2 eye-input DLL.
+-- World aim and visual placement are independent. No simulated button presses.
+local mode,side=1,1
+local eyeTracking,showGazeReticle=false,false
+local displayRay,visualMode=nil,nil
+local hiddenGraphics={}
+local gazeRay,gazeAge,gazeReported=nil,0,nil
+local function resetGaze() gazeRay,gazeAge,displayRay=nil,0,nil end
+local lastError,active=nil,false
+local vision,carrying,takedown
+local widget,baseline,root,window,nextFind=nil,nil,nil,nil,0
+local visualError,visualEnabled=nil,true
+local gain,gainY,biasX,biasY=6.0,1.0,0,0
+local travelRange,wristOnly=1.5,true
+local companions={}
+local companionError=nil
+local aimHeld,lastAimPoint=false,nil
+local function log(msg)
+  print(msg)
+  pcall(function() if spdlog and spdlog.info then spdlog.info(msg) end end)
+end
+-- Keep the verified scanner tolerances while enabled. Restore original flats on disable/shutdown.
+local angularTestMode = nil
+local angularSaved = {}
+local angularFields = {
+  {key='scanning.activator.lookAtObjectToleranceYaw', minimum=60},
+  {key='scanning.activator.lookAtObjectTolerancePitch', minimum=60},
+  {key='AimAssist.AimAssistCommon_Scanning.firstPassAngleRange', minimum=90, euler=true}
+}
+local function angularLog(msg)
+  log('[VRScannerTweaks] '..msg)
+end
+local function readAngular(field)
+  local v=TweakDB:GetFlat(field.key)
+  if field.euler then
+    if v==nil then error('missing flat '..field.key) end
+    local r,p,y=tonumber(v.roll),tonumber(v.pitch),tonumber(v.yaw)
+    if not r or not p or not y then error('invalid EulerAngles '..field.key) end
+    return {r,p,y}
+  end
+  if type(v)~='number' then error('missing or non-numeric flat '..field.key) end
+  return v
+end
+local function sameAngular(a,b)
+  if type(a)=='table' and type(b)=='table' then
+    return sameAngular(a[1],b[1]) and sameAngular(a[2],b[2]) and sameAngular(a[3],b[3])
+  end
+  return type(a)=='number' and type(b)=='number' and math.abs(a-b)<0.001
+end
+local function angularText(v)
+  if type(v)=='table' then return string.format('(%g,%g,%g)',v[1],v[2],v[3]) end
+  return tostring(v)
+end
+local function writeAngular(field,value)
+  local encoded=value
+  if field.euler then encoded=EulerAngles.new(value[1],value[2],value[3]) end
+  local result=TweakDB:SetFlat(field.key,encoded)
+  local actual=readAngular(field)
+  if result==false or not sameAngular(actual,value) then
+    error('write/read-back failed '..field.key..' actual='..angularText(actual)..' result='..tostring(result))
+  end
+  return actual
+end
+local function restoreAngular()
+  local restored=true
+  for i=#angularSaved,1,-1 do
+    local s=angularSaved[i]
+    local ok,err=pcall(function()
+      local now=readAngular(s.field)
+      if sameAngular(now,s.original) then return end
+      if not sameAngular(now,s.applied) then
+        angularLog('restore skipped (changed externally): '..s.field.key..' current='..angularText(now))
+        return
+      end
+      writeAngular(s.field,s.original)
+      angularLog('restored '..s.field.key..'='..angularText(s.original))
+    end)
+    if ok then table.remove(angularSaved,i)
+    else restored=false; angularLog('RESTORE ERROR '..tostring(err)) end
+  end
+  return restored
+end
+local function setAngularMode(requested)
+  if requested==angularTestMode then return end
+  angularTestMode=requested -- no repeated writes or retries every frame
+  angularLog('requested mode='..tostring(requested))
+  if not restoreAngular() then angularLog('aborted: restoration failed; restart game'); return end
+  if requested==0 then angularLog('mode=0 (original values)'); return end
+  local ok,err=pcall(function()
+    -- Read all requested fields before changing any of them.
+    local pending={}
+    for _,f in ipairs(angularFields) do
+        local old=readAngular(f)
+        local new
+        if f.euler then new={old[1],math.max(old[2],f.minimum),math.max(old[3],f.minimum)}
+        else new=math.max(old,f.minimum) end
+        pending[#pending+1]={field=f,original=old,applied=new}
+    end
+    for _,s in ipairs(pending) do
+      angularLog('original '..s.field.key..'='..angularText(s.original))
+      if not sameAngular(s.original,s.applied) then
+        angularSaved[#angularSaved+1]=s
+        writeAngular(s.field,s.applied)
+      end
+      angularLog('verified '..s.field.key..'='..angularText(readAngular(s.field)))
+    end
+  end)
+  if not ok then
+    angularLog('APPLY ERROR '..tostring(err)); restoreAngular()
+  else angularLog('scanner tolerances applied') end
+end
+local settings
+local nextSettings=0
+local function syncSettings()
+  -- Menus use the port's original controls, even if an older setting was saved.
+  if type(VRInteractionEyeMenuSettings)=='function' then VRInteractionEyeMenuSettings(false,0.0) end
+  if not settings then
+    settings=NewObject('VRInteractionPointerSettings')
+    if not settings then error('Settings class unavailable') end
+    ModSettings.RegisterListenerToClass(settings)
+  end
+  mode=settings.mode; side=settings.side; visualEnabled=settings.visualEnabled
+  local wanted=settings.eyeTracking==true
+  if eyeTracking~=wanted then resetGaze() end
+  eyeTracking=wanted; showGazeReticle=settings.showGazeReticle==true
+  gain=settings.gain; gainY=settings.gainY; biasX=settings.biasX; biasY=settings.biasY
+  travelRange=settings.travelRange; wristOnly=settings.wristOnly
+  setAngularMode(mode~=0 and 3 or 0)
+end
+local function vec(x,y) local v=Vector2.new(); v.X=x; v.Y=y; return v end
+local function restoreCompanions()
+  for _,c in ipairs(companions) do
+    if c.applied then
+      pcall(function()
+        local t=c.w:GetTranslation()
+        -- Only undo our offset if it is still present. A native animation may have reset it.
+        if math.abs(t.X-c.lastX)<0.05 and math.abs(t.Y-c.lastY)<0.05 then
+          c.w:SetTranslation(vec(c.baseX,c.baseY)); c.w:FlagForVisualInvalidation()
+        end
+      end)
+      c.applied=false
+    end
+  end
+end
+local function restoreGraphics()
+  for _,g in ipairs(hiddenGraphics) do
+    if g.suppressed then
+      pcall(function()
+        if not g.w:IsVisible() then g.w:SetVisible(true); g.w:FlagForVisualInvalidation() end
+      end)
+    end
+  end
+  hiddenGraphics={}
+end
+local function restore()
+  restoreGraphics(); displayRay,visualMode=nil,nil
+  restoreCompanions(); companions={}
+  if widget and baseline then pcall(function() widget:SetTranslation(baseline); widget:FlagForVisualInvalidation() end) end
+  widget,baseline,root,window=nil,nil,nil,nil
+end
+local function child(w,n)
+  local c=w and w:GetWidgetByPathName(CName.new(n))
+  if c and NameToString(c:GetName())==n then return c end
+end
+local function find(w,depth)
+  if not w or depth>12 then return nil end
+  if NameToString(w:GetName())=='crosshair' and child(w,'crossDot') then return w end
+  if w:IsA(CName.new('inkCompoundWidget')) then
+    for i=0,w:GetNumChildren()-1 do local r=find(w:GetWidgetByIndex(i),depth+1); if r then return r end end
+  end
+end
+-- Exact sibling paths verified against the live scanner HUD inventory.
+local function nameOf(w) return NameToString(w:GetName()) end
+local function findCompanions()
+  companions={}
+  local overlay=widget:GetParentWidget()
+  if not overlay or nameOf(overlay)~='scanner_overlay' then
+    log('[VRScannerHUD] unexpected crosshair parent; leaving sibling widgets unchanged')
+    return
+  end
+  -- The first two retain the previous behavior. The last two are the visible
+  -- zoom and distance arrow/number pairs. Translate the containers, not their
+  -- children, so the native layout, text, margins and animations stay intact.
+  local expected={'ProgressBarMain','zoomArrowsHolder','zoomMover','distanceHolder'}
+  for _,n in ipairs(expected) do
+    local w=child(overlay,n)
+    if w then
+      companions[#companions+1]={w=w,path='scanner_overlay/'..n,applied=false}
+    else
+      log('[VRScannerHUD] missing sibling: '..n)
+    end
+  end
+end
+local function parentScale(w)
+  local sx,sy=1,1
+  local a=w:GetParentWidget()
+  for i=1,32 do
+    if not a then break end
+    local v=a:GetScale(); sx=sx*v.X; sy=sy*v.Y
+    a=a:GetParentWidget()
+  end
+  if math.abs(sx)<0.0001 or math.abs(sy)<0.0001 then return 1,1 end
+  return sx,sy
+end
+local function moveCompanions(dx,dy)
+  local rsx,rsy=parentScale(widget)
+  for _,c in ipairs(companions) do
+    local ok,err=pcall(function()
+      local t=c.w:GetTranslation()
+      -- A different native transform is a new animation baseline, not our previous offset.
+      if not c.applied or math.abs(t.X-c.lastX)>0.05 or math.abs(t.Y-c.lastY)>0.05 then
+        c.baseX,c.baseY=t.X,t.Y
+      end
+      local sx,sy=parentScale(c.w)
+      c.lastX,c.lastY=c.baseX+dx*rsx/sx,c.baseY+dy*rsy/sy
+      c.w:SetTranslation(vec(c.lastX,c.lastY)); c.applied=true
+      c.w:FlagForVisualInvalidation()
+    end)
+    if not ok and companionError~=tostring(err) then companionError=tostring(err); log('[VRInteractionPointer] indicator: '..companionError) end
+  end
+end
+local function safeMoveCompanions(dx,dy)
+  local ok,err=pcall(moveCompanions,dx,dy)
+  if not ok and companionError~=tostring(err) then companionError=tostring(err); log('[VRInteractionPointer] indicators: '..companionError) end
+end
+local function locate()
+  local layer=Game.VRInkLayer(CName.new('inkHUDLayer'))
+  if not layer then return end
+  local controllers=layer:GetGameControllers()
+  for _,c in ipairs(controllers) do
+    local class=NameToString(c:GetClassName())
+    if class=='gameuiScannerGameController' or class=='scannerGameController' then
+      local r=c:GetRootWidget(); local w=find(r,0)
+      if w then widget=w; root=r; window=r:GetParentWidget(); local t=w:GetTranslation(); baseline=vec(t.X,t.Y); local ok,err=pcall(findCompanions); if not ok then log('[VRInteractionPointer] indicator discovery: '..tostring(err)) end; return end
+    end
+  end
+end
+local function dot(a,b) return a.x*b.x+a.y*b.y+a.z*b.z end
+local function visual(point, ray, force)
+  if not visualEnabled and not force then return end
+  if not widget then
+    if os.time()<nextFind then return end
+    nextFind=os.time()+1; locate(); if not widget then return end
+  end
+  local cam=Game.GetCameraSystem()
+  local f,r=cam:GetActiveCameraForward(),cam:GetActiveCameraRight()
+  local u={x=r.y*f.z-r.z*f.y,y=r.z*f.x-r.x*f.z,z=r.x*f.y-r.y*f.x}
+  local d=ray
+  if not wristOnly then
+    local t=Transform.new(); cam:GetActiveCameraWorldTransform(t)
+    d={x=point.x-t.position.x,y=point.y-t.position.y,z=point.z-t.position.z}
+  end
+  local depth=dot(d,f); local fov=cam:GetActiveCameraFOV()
+  if depth<=0.05 or not fov or fov<=1 or fov>=179 then
+    widget:SetTranslation(baseline); safeMoveCompanions(0,0); return
+  end
+  local width,height=3840,2160
+  local baseK=height*0.5/math.tan(math.rad(fov)*0.5)
+  local k=baseK*gain
+  local hx,hy=dot(d,r)/depth,dot(d,u)/depth
+  -- Absolute angular mapping: equal angular changes have equal HUD displacement.
+  -- This is the earlier visual mapping only. Stable mode returns the independent world point below.
+  hx,hy=math.atan(hx),math.atan(hy)
+  local x=hx*k+biasX; local y=-hy*k*gainY+biasY
+  local function clamp(v,m) return math.max(-m,math.min(m,v)) end
+  local range=math.max(1,math.min(4,tonumber(travelRange) or 1.5))
+  local cx,cy=clamp(x,width*0.48*range),clamp(y,height*0.48*range)
+  widget:SetTranslation(vec(baseline.X+cx,baseline.Y+cy))
+  local actual=widget:GetTranslation()
+  safeMoveCompanions(actual.X-baseline.X,actual.Y-baseline.Y)
+  widget:FlagForVisualInvalidation(); root:FlagForVisualInvalidation(); if window then window:FlagForVisualInvalidation() end
+  -- Visual offsets never feed back into targeting.
+  return point
+end
+
+-- Real OpenXR VIEW-space gaze -> game world direction. No target smoothing.
+-- Brief tracking loss holds the last direction; longer loss relinquishes the native aim.
+local function unit(v)
+  local n=math.sqrt(v.x*v.x+v.y*v.y+v.z*v.z)
+  if not (n>0.001 and n<100) then return nil end
+  return {x=v.x/n,y=v.y/n,z=v.z/n}
+end
+local function eyeRay(dt)
+  local step=math.max(0,math.min(0.1,tonumber(dt) or 0))
+  local g=type(VRInteractionGaze)=='function' and VRInteractionGaze() or nil
+  if not g or g.w<0.5 then
+    gazeAge=gazeAge+step
+    if gazeReported~=false then log('[VRInteractionEye] gaze unavailable; check OpenXR eye tracking/bindings'); gazeReported=false end
+    if gazeAge<=0.15 and gazeRay then return gazeRay end
+    resetGaze(); return nil
+  end
+  if gazeReported~=true then log('[VRInteractionEye] real OpenXR gaze active'); gazeReported=true end
+  local cam=Game.GetCameraSystem()
+  local f,r=cam:GetActiveCameraForward(),cam:GetActiveCameraRight()
+  local u={x=r.y*f.z-r.z*f.y,y=r.z*f.x-r.x*f.z,z=r.x*f.y-r.y*f.x}
+  local raw={x=r.x*g.x+u.x*g.y-f.x*g.z,y=r.y*g.x+u.y*g.y-f.y*g.z,z=r.z*g.x+u.z*g.y-f.z*g.z}
+  raw=unit(raw); if not raw then resetGaze(); return nil end
+  gazeRay=raw
+  gazeAge=0
+  return gazeRay
+end
+-- Optional visual-only smoothing; never used for the published targeting point.
+local function gazeVisual(point, ray, dt)
+  if showGazeReticle then
+    local step=math.max(0,math.min(0.1,tonumber(dt) or 0))
+    if displayRay then
+      local a=1-math.exp(-step/0.1)
+      displayRay=unit({x=displayRay.x+(ray.x-displayRay.x)*a,
+                       y=displayRay.y+(ray.y-displayRay.y)*a,
+                       z=displayRay.z+(ray.z-displayRay.z)*a}) or ray
+    else displayRay=ray end
+    -- visual() can use point rather than ray if wristOnly is off; give it a
+    -- separate visual point too. The actual point is never reassigned.
+    local cam=Game.GetCameraSystem()
+    local t=Transform.new(); cam:GetActiveCameraWorldTransform(t)
+    local p=Vector4.new(t.position.x+15*displayRay.x,t.position.y+15*displayRay.y,t.position.z+15*displayRay.z,1)
+    visual(p,displayRay,true)
+    return
+  end
+  if not widget then
+    if os.time()<nextFind then return end
+    nextFind=os.time()+1; locate(); if not widget then return end
+  end
+  if #hiddenGraphics==0 then
+    -- Keep the native loading bar and busy indicator inside crosshair, and all
+    -- sibling information panels. Only suppress the verified aiming graphics.
+    for _,n in ipairs({'crossDot','crossLine','crossCircle','outerCircle','innercircle'}) do
+      local w=child(widget,n)
+      if w then hiddenGraphics[#hiddenGraphics+1]={w=w,suppressed=false} end
+    end
+  end
+  for _,g in ipairs(hiddenGraphics) do
+    if g.w:IsVisible() then
+      g.w:SetVisible(false); g.suppressed=true; g.w:FlagForVisualInvalidation()
+    end
+  end
+end
+local nativeScannerHeld = false
+local function clearNativeScanner()
+  if nativeScannerHeld then
+    pcall(VRScannerAim,Vector4.new(0,0,0,0))
+    nativeScannerHeld=false
+  end
+end
+local function tick(dt)
+  if mode == 0 then return false end
+  local p = Game.GetPlayer()
+  if not p or Game.GetSystemRequestsHandler():IsGamePaused() or Game.GetMountedVehicle(p) ~= nil then return false end
+  if VRLobbyActive() or VRStereoPreGame() or VRStereoOverlayOpen() then return false end
+  if eyeTracking and type(VRInteractionMenuOpen)=="function" and VRInteractionMenuOpen() then return false end
+  if VRHandHolds(side) then return false end
+  if not vision then
+    local d = GetAllBlackboardDefs().PlayerStateMachine
+    vision, carrying, takedown = d.Vision, d.Carrying, d.Takedown
+  end
+  local bb = p:GetPlayerStateMachineBlackboard()
+  if not bb or bb:GetBool(carrying) or bb:GetInt(takedown) ~= 0 then return false end
+  if mode == 1 and bb:GetInt(vision) == 0 then return false end
+  local x,y,z,n,point
+  if eyeTracking then
+    local ray=eyeRay(dt)
+    if not ray then return false end
+    x,y,z,n=ray.x,ray.y,ray.z,1
+    local cam=Game.GetCameraSystem()
+    local t=Transform.new(); cam:GetActiveCameraWorldTransform(t)
+    point=Vector4.new(t.position.x+15*x,t.position.y+15*y,t.position.z+15*z,1)
+  else
+  local pos = p:GetWorldPosition()
+  local h = VRMenuPointer(Vector4.new(pos.x,pos.y,pos.z,1),Vector4.new(1,0,0,0),Vector4.new(0,0,1,0),Vector4.new(1,1,0,0))
+  if not h or #h < 8 then return false end
+  local o,e = h[side*4+3],h[side*4+4]
+  x,y,z = e.x-o.x,e.y-o.y,e.z-o.z
+  n = math.sqrt(x*x+y*y+z*z)
+  if not (n > 0.001 and n < 10000) then return false end
+  -- Aim toward a distant point on the controller ray. This approximates pointing
+  -- from the game's eye origin; it is not a controller-origin physics raycast.
+  local d = 15/n
+  point = Vector4.new(o.x+x*d,o.y+y*d,o.z+z*d,1)
+  end
+  if bb:GetInt(vision) ~= 0 then
+    if wristOnly then
+      -- Use the hand's world direction from the eye origin. Head rotation never
+      -- enters the aim calculation; only eye translation changes this point.
+      local cam=Game.GetCameraSystem()
+      local t=Transform.new(); cam:GetActiveCameraWorldTransform(t)
+      point=Vector4.new(t.position.x+15*x/n,t.position.y+15*y/n,t.position.z+15*z/n,1)
+    end
+    local wanted=eyeTracking and (showGazeReticle and 'gaze-display' or 'gaze-hidden') or 'controller'
+    if visualMode and visualMode~=wanted then restore(); nextFind=0 end
+    visualMode=wanted
+    if eyeTracking then
+      local ok,err=pcall(gazeVisual,point,{x=x/n,y=y/n,z=z/n},dt)
+      if not ok then
+        if visualError~=tostring(err) then log('[VRInteractionPointer] gaze visual: '..tostring(err)); visualError=tostring(err) end
+        restore(); nextFind=os.time()+2
+      end
+      -- A missing widget or failed HUD operation must never block gaze aim.
+    else
+      local ok,err=pcall(visual,point,{x=x/n,y=y/n,z=z/n})
+      if not ok then
+        if visualError~=tostring(err) then log('[VRInteractionPointer] reticle: '..tostring(err)); visualError=tostring(err) end
+        restore(); nextFind=os.time()+2
+      elseif visualEnabled then
+        if not err then return false end
+        point=err
+      end
+      if visualEnabled and not ok then return false end
+    end
+  else restore() end
+  -- Existing ordinary-interaction prototype is retained in mode 2, unchanged.
+  local useLegacy = bb:GetInt(vision) == 0
+  if useLegacy then
+    if type(VRReachHold) == "function" then VRReachHold(point,0.25) end
+    VRReachAim(point)
+    aimHeld=true; lastAimPoint=point
+  elseif aimHeld then
+    if lastAimPoint and type(VRReachHold)=='function' then pcall(VRReachHold,lastAimPoint,0.0) end
+    if type(VRReachAim)=='function' then pcall(VRReachAim,Vector4.new(0,0,0,0)) end
+    aimHeld=false; lastAimPoint=nil
+  end
+  if bb:GetInt(vision) ~= 0 then
+    if type(VRScannerAim)~="function" then error("Scanner native missing: install the tested LookAt DLL") end
+    local accepted=VRScannerAim(point)==true
+    if not accepted then
+      clearNativeScanner()
+      return false
+    end
+    nativeScannerHeld=true
+  else clearNativeScanner() end
+  return true
+end
+local function releaseReach()
+  if aimHeld then
+    if lastAimPoint and type(VRReachHold)=='function' then pcall(VRReachHold,lastAimPoint,0.0) end
+    if type(VRReachAim)=='function' then pcall(VRReachAim,Vector4.new(0,0,0,0)) end
+    aimHeld=false; lastAimPoint=nil
+  end
+end
+registerForEvent('onUpdate',function(dt)
+  if os.time()>=nextSettings then
+    nextSettings=os.time()+1
+    local ok,err=pcall(syncSettings)
+    if not ok then
+      if lastError~=tostring(err) then lastError=tostring(err); log('[VRInteractionPointer] settings: '..lastError) end
+      mode=0
+    end
+    if not visualEnabled and widget and not eyeTracking then restore() end
+  end
+  local ok,result=pcall(tick,dt)
+  if not ok then
+    if lastError~=tostring(result) then lastError=tostring(result); log('[VRInteractionPointer] '..lastError) end
+    mode=0
+  end
+  active=ok and result==true
+  if not active then
+    resetGaze(); clearNativeScanner(); releaseReach()
+    if widget then restore() end
+  end
+end)
+registerForEvent('onInit',function()
+  log('[VRInteractionPointer] 1.3 gaze visuals; raw gaze, original menus')
+end)
+registerForEvent('onShutdown',function()
+  if type(VRInteractionEyeMenuSettings)=='function' then pcall(VRInteractionEyeMenuSettings,false,0.0) end
+  restoreAngular(); clearNativeScanner(); releaseReach(); restore()
+  if settings then pcall(function() ModSettings.UnregisterListenerToClass(settings) end) end
+end)
+return { status=function() return {mode=mode,side=side,active=active,error=lastError} end }

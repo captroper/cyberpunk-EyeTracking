@@ -1,0 +1,87 @@
+diff --git a/rust/crates/cvr-ffi/src/mechanics/scanner_hud.rs b/rust/crates/cvr-ffi/src/mechanics/scanner_hud.rs
+index 7642f97..941134c 100644
+--- a/rust/crates/cvr-ffi/src/mechanics/scanner_hud.rs
++++ b/rust/crates/cvr-ffi/src/mechanics/scanner_hud.rs
+@@ -44,6 +44,8 @@ struct Scan {
+     roots: [Option<WeakHandle>; PIECES],
+     // Target-name sibling of the memory panel; moved by the same additional offset.
+     memory_mate: Option<WeakHandle>,
++    // Weak details controller for the current scanner object type.
++    details_controller: Option<WeakHandle>,
+     /// The quickhack panel: the editor's input listener.
+     panel: Option<WeakHandle>,
+     editing: bool,
+@@ -96,6 +98,22 @@ fn slot(idx: usize, comp: i32) -> f64 {
+     super::belt::native::<f32>("VRScannerSlotGet", &[Value::Int32(idx as i32), Value::Int32(comp)]).map_or(0.0, f64::from)
+ }
+ 
++// Additional device-only data-panel translation in authored widget units.
++// Preserve the user's slot, capture size, pose, gaze and parallax settings.
++const DEVICE_DETAILS_Y: f64 = 200.0;
++fn device_details_y() -> f64 {
++    let ctrl = with(|s| lock(&s.details_controller));
++    if ctrl.is_null() || super::braindance_hud::in_braindance() {
++        return 0.0;
++    }
++    let selected = rt::field(&ctrl, "m_scannedObject").map(|v| v.handle()).unwrap_or_else(Handle::null);
++    if selected.is_null() {
++        return 0.0;
++    }
++    let kind = rt::field(&ctrl, "m_scannedObjectType").and_then(|v| v.num());
++    let device = crate::script_call::enum_value("ScannerObjectType", "DEVICE").map(|v| v as f64);
++    if device.is_some() && kind == device { DEVICE_DETAILS_Y } else { 0.0 }
++}
+ /// VRPortScannerApply: the slot's translation and scale (halved in a braindance) about the piece's middle.
+ fn apply(idx: usize, w: &Handle) {
+     if w.is_null() {
+@@ -117,7 +135,8 @@ fn apply(idx: usize, w: &Handle) {
+         (6, n) if n == name_hash("network_scan") => 1700.0,
+         _ => 0.0,
+     };
+-    ink::v2(w, "SetTranslation", slot(idx, 0), base_y + slot(idx, 1));
++    let extra_y = if idx == 1 { device_details_y() } else { 0.0 };
++    ink::v2(w, "SetTranslation", slot(idx, 0), base_y + slot(idx, 1) + extra_y);
+     // a slot scale of 1 means "do not touch it": the quickhack panel is halved in its asset
+     if (scale - 1.0).abs() > 0.001 {
+         ink::v2(w, "SetScale", scale, scale);
+@@ -191,6 +210,9 @@ fn register_details(ctrl: &Handle) {
+     }
+     let panel = rt::obj(&r, "GetWidget", &[A::Name(name_hash("scanning"))]);
+     let owner = player_of(ctrl);
++    if !owner.is_null() {
++        with(|s| s.details_controller = Some(WeakHandle::from_handle(ctrl)));
++    }
+     register(1, &owner, &panel);
+     static REPORTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+     if !owner.is_null() && !panel.is_null()
+@@ -577,8 +599,21 @@ fn scanned_changed(call: &mut Call) {
+     }
+ }
+ 
++// Object-type notification is delayed independently of the entity notification.
++// Reapply once the game has updated its type and again after the intro animation.
++fn details_type_changed(call: &mut Call) {
++    let ctrl = call.this();
++    if player_of(&ctrl).is_null() {
++        return;
++    }
++    register_details(&ctrl);
++    schedule_reapply();
++    let kind = rt::field(&ctrl, "m_scannedObjectType").and_then(|v| v.num());
++    log!("[scanner-device-layout] type={:?} extra_y={:.1}\n", kind, device_details_y());
++}
++
+ /// The hooks, in reds_hooks' table.
+-pub(super) const HOOKS: [(&str, &str, crate::script_hooks::Kind, crate::script_hooks::HookFn); 12] = {
++pub(super) const HOOKS: [(&str, &str, crate::script_hooks::Kind, crate::script_hooks::HookFn); 13] = {
+     use crate::script_hooks::Kind::{After, Override};
+     [
+         ("scannerGameController", "OnInitialize", After, frame_root),
+@@ -593,6 +628,7 @@ pub(super) const HOOKS: [(&str, &str, crate::script_hooks::Kind, crate::script_h
+         ("scannerDetailsGameController", "OnQuickHackPanelOpened", After, reapply_later),
+         ("scannerDetailsGameController", "OnScannerTabChangeEvent", After, reapply_later),
+         ("scannerDetailsGameController", "OnScannedObjectChanged", After, scanned_changed),
++        ("scannerDetailsGameController", "OnScannedObjectTypeChanged", After, details_type_changed),
+     ]
+ };
+ 

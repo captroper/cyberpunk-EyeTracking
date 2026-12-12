@@ -1,0 +1,86 @@
+diff --git a/rust/crates/cvr-render/src/hud_frame.rs b/rust/crates/cvr-render/src/hud_frame.rs
+--- a/rust/crates/cvr-render/src/hud_frame.rs
++++ b/rust/crates/cvr-render/src/hud_frame.rs
+@@ -201,9 +201,9 @@
+ }
+ 
+ // Rotate the entire original canvas around the viewer to the acquired target
+-// direction. For the depth trial, keep the angular size at acquisition but
+-// use a real stereo plane at the entity distance. Other panels are untouched.
+-fn scanner_target_panel(mut panel: Panel, head: Vec3, direction: Vec3, depth: Option<f32>) -> Option<Panel> {
++// direction. Keep the original visible plane size, depth and stereo mode.
++// The virtual distant plane is represented by a near proxy during rendering.
++fn scanner_target_panel(mut panel: Panel, head: Vec3, direction: Vec3) -> Option<Panel> {
+     let d = unit_direction(direction)?;
+     let local = rotate_vector(conjugate_quat(panel.orientation), d);
+     // Shortest rotation from local forward (-Z) to the requested ray.
+@@ -217,17 +217,7 @@
+         + (panel.position.z - head.z) * forward.z;
+     if !distance.is_finite() || distance <= 0.0 { return None; }
+     panel.orientation = multiply_quat(panel.orientation, turn);
+-    let placed_depth = depth.unwrap_or(distance);
+-    if depth.is_some() {
+-        // The size/depth ratio determines the angular extent of this plane.
+-        let ratio = placed_depth / distance;
+-        panel.width *= ratio;
+-        panel.height *= ratio;
+-        // A physically fixed plane is the same object for both eyes; do not
+-        // cancel the eye offset as the head-following scanner normally does.
+-        panel.infinity = false;
+-    }
+-    panel.position = Vec3 { x: head.x + d.x * placed_depth, y: head.y + d.y * placed_depth, z: head.z + d.z * placed_depth };
++    panel.position = Vec3 { x: head.x + d.x * distance, y: head.y + d.y * distance, z: head.z + d.z * distance };
+     panel.drawable().then_some(panel)
+ }
+ 
+@@ -235,7 +225,8 @@
+     placer: Placer,
+     // Pose in XR tracking space, not a game-world entity transform. The origin
+     // serial prevents holding a pose across recentering.
+-    scanner_anchor: Option<(u64, u64, Panel)>,
++    // Frozen near proxy, acquisition head, and near/virtual-depth ratio.
++    scanner_anchor: Option<(u64, u64, Panel, Vec3, f32)>,
+     /// The main channel's last canvas: the vehicle's map keeps its tile's place while the main channel shows nothing.
+     main_size: (u32, u32),
+ }
+@@ -347,23 +338,36 @@
+             if let Some((serial, direction, depth, probe)) = scanner_request {
+                 if scanner_anchor.is_none() {
+                     let anchored = match direction {
+-                        Some(d) => scanner_target_panel(panel, frame.position, d, depth),
++                        Some(d) => scanner_target_panel(panel, frame.position, d),
+                         None => Some(panel), // legacy 1.4.1 request only
+                     };
+                     if let Some(anchored) = anchored {
+                         cvr_host::log!("[scanner-anchor] pose acquired serial={serial} origin={origin} target_direction={direction:?} target_depth={depth:?}\n");
+-                        cvr_host::log!("[scanner-depth] acquired serial={serial} head={:?} old_center={:?} new_center={:?} old_size={}x{} new_size={}x{} infinity={}\n", frame.position, panel.position, anchored.position, panel.width, panel.height, anchored.width, anchored.height, anchored.infinity);
+-                        *scanner_anchor = Some((serial, origin, anchored));
++                        let delta = Vec3 { x: anchored.position.x - frame.position.x, y: anchored.position.y - frame.position.y, z: anchored.position.z - frame.position.z };
++                        let near = (delta.x * delta.x + delta.y * delta.y + delta.z * delta.z).sqrt();
++                        // When depth is unavailable or implausible, preserve the previous anchor.
++                        let ratio = depth.filter(|d| d.is_finite() && *d > 0.05 && near.is_finite() && near > 0.05)
++                            .map_or(1.0, |d| (near / d).clamp(0.05, 2.0));
++                        cvr_host::log!("[scanner-parallax] acquired serial={serial} head={:?} center={:?} near={near:.3} depth={depth:?} ratio={ratio:.4} size={}x{} infinity={}\n", frame.position, anchored.position, anchored.width, anchored.height, anchored.infinity);
++                        *scanner_anchor = Some((serial, origin, anchored, frame.position, ratio));
+                     }
+                 }
+                 if let Some(held) = scanner_anchor.as_ref() {
+                     panel = held.2;
++                    // P_near(H) = H + ratio * (P_far - H).
++                    // Equivalent to a distant plane for the centre eye, without
++                    // growing the submitted quad or changing binocular disparity.
++                    let k = 1.0 - held.4;
++                    panel.position.x += k * (frame.position.x - held.3.x);
++                    panel.position.y += k * (frame.position.y - held.3.y);
++                    panel.position.z += k * (frame.position.z - held.3.z);
+                     if let Some(expected) = probe {
+                         let delta = Vec3 { x: panel.position.x - frame.position.x, y: panel.position.y - frame.position.y, z: panel.position.z - frame.position.z };
+                         if let Some(actual) = unit_direction(delta) {
+                             let cos = (actual.x * expected.x + actual.y * expected.y + actual.z * expected.z).clamp(-1.0, 1.0);
+                             let error = cos.acos().to_degrees();
+-                            cvr_host::log!("[scanner-depth] sample serial={serial} head={:?} head_q={:?} center={:?} expected={expected:?} actual={actual:?} error_deg={error:.3} infinity={}\n", frame.position, frame.orientation, panel.position, panel.infinity);
++                            let movement = Vec3 { x: frame.position.x - held.3.x, y: frame.position.y - held.3.y, z: frame.position.z - held.3.z };
++                            cvr_host::log!("[scanner-parallax] sample serial={serial} head={:?} head_q={:?} movement={movement:?} center={:?} ratio={:.4} expected={expected:?} actual={actual:?} error_deg={error:.3} infinity={}\n", frame.position, frame.orientation, panel.position, held.4, panel.infinity);
+                         }
+                     }
+                 }

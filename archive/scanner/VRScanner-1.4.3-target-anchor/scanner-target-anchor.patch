@@ -1,0 +1,179 @@
+diff --git a/rust/crates/cvr-render/src/hud_frame.rs b/rust/crates/cvr-render/src/hud_frame.rs
+--- a/rust/crates/cvr-render/src/hud_frame.rs
++++ b/rust/crates/cvr-render/src/hud_frame.rs
+@@ -19,7 +19,7 @@
+ 
+ use cvr_body::hud_place::{self as place, Panel, Placer};
+ use cvr_body::vehicle_minimap::VehicleMinimapAnchor;
+-use cvr_body::xr::{Quat, Vec3};
++use cvr_body::xr::{conjugate_quat, multiply_quat, rotate_vector, Quat, Vec3};
+ use cvr_gpu::hud_panel::{self, Frame as CanvasFrame};
+ use cvr_gpu::space_quad::{self, Blend, SpaceQuad, SpaceQuads, Target};
+ use cvr_settings::lc;
+@@ -121,21 +121,77 @@
+     token: i32,
+     serial: u64,
+     seen: Option<std::time::Instant>,
+-}
+-static SCANNER_REQUEST: Mutex<ScannerRequest> = Mutex::new(ScannerRequest { token: 0, serial: 0, seen: None });
+-
++    origin: u64,
++    direction: Option<Vec3>,
++}
++static SCANNER_REQUEST: Mutex<ScannerRequest> = Mutex::new(ScannerRequest { token: 0, serial: 0, seen: None, origin: 0, direction: None });
++
++fn unit_direction(d: Vec3) -> Option<Vec3> {
++    let n = (d.x * d.x + d.y * d.y + d.z * d.z).sqrt();
++    (n.is_finite() && n > 0.0001).then(|| Vec3 { x: d.x / n, y: d.y / n, z: d.z / n })
++}
++fn tracking_direction(view: [f32; 4], origin: u64) -> Option<Vec3> {
++    if !view[3].is_finite() || view[3] < 0.5 { return None; }
++    let d = unit_direction(Vec3 { x: view[0], y: view[1], z: view[2] })?;
++    let mut head = cvr_xr::tracking::HeadPose::EMPTY;
++    // The published game-thread head is BASE-relative. The HUD uses LOCAL poses.
++    // Reconstruct the same tracking-space orientation before rotating the view ray.
++    if !unsafe { cvr_xr::tracking::cvr_xr_get_head_pose(&mut head) } || head.origin_serial != origin { return None; }
++    let base = cvr_xr::tracking::base_for(origin)?;
++    let [x, y, z, w] = head.ori;
++    let orientation = multiply_quat(base.orientation, Quat { x, y, z, w });
++    unit_direction(rotate_vector(orientation, d))
++}
++
++// Keep the earlier native ABI usable; 1.4.3 uses the direction-aware entry.
+ pub fn scanner_anchor_request(token: i32) {
++    let _ = scanner_anchor_request_at(token, None);
++}
++pub fn scanner_anchor_request_at(token: i32, view: Option<[f32; 4]>) -> bool {
+     let mut r = lock(&SCANNER_REQUEST);
+     let token = token.max(0);
+-    if r.token != token || r.seen.is_some_and(|at| at.elapsed().as_millis() > 250) {
++    let origin = cvr_xr::tracking::origin_serial();
++    if r.token != token || r.origin != origin || r.seen.is_some_and(|at| at.elapsed().as_millis() > 250) {
++        let direction = if token != 0 {
++            match view {
++                Some(d) => match tracking_direction(d, origin) {
++                    Some(dir) => Some(dir),
++                    None => return false,
++                },
++                None => None,
++            }
++        } else { None };
+         r.serial = r.serial.wrapping_add(1);
++        r.direction = direction;
++        r.origin = origin;
+     }
+     r.token = token;
+     r.seen = (token != 0).then(std::time::Instant::now);
+-}
+-fn scanner_anchor_serial() -> Option<u64> {
++    true
++}
++fn scanner_anchor_snapshot(origin: u64) -> Option<(u64, Option<Vec3>)> {
+     let r = lock(&SCANNER_REQUEST);
+-    (r.token != 0 && r.seen.is_some_and(|at| at.elapsed().as_millis() <= 250)).then_some(r.serial)
++    (r.token != 0 && r.origin == origin && r.seen.is_some_and(|at| at.elapsed().as_millis() <= 250)).then_some((r.serial, r.direction))
++}
++
++// Rotate the entire original canvas around the viewer to the acquired target
++// direction. No change to panel size, depth setting, or relative sprite offsets.
++fn scanner_target_panel(mut panel: Panel, head: Vec3, direction: Vec3) -> Option<Panel> {
++    let d = unit_direction(direction)?;
++    let local = rotate_vector(conjugate_quat(panel.orientation), d);
++    // Shortest rotation from local forward (-Z) to the requested ray.
++    let w = 1.0 - local.z;
++    let n = (local.x * local.x + local.y * local.y + w * w).sqrt();
++    if !n.is_finite() || n < 0.001 { return None; }
++    let turn = Quat { x: local.y / n, y: -local.x / n, z: 0.0, w: w / n };
++    let forward = rotate_vector(panel.orientation, Vec3 { x: 0.0, y: 0.0, z: -1.0 });
++    let distance = (panel.position.x - head.x) * forward.x
++        + (panel.position.y - head.y) * forward.y
++        + (panel.position.z - head.z) * forward.z;
++    if !distance.is_finite() || distance <= 0.0 { return None; }
++    panel.orientation = multiply_quat(panel.orientation, turn);
++    panel.position = Vec3 { x: head.x + d.x * distance, y: head.y + d.y * distance, z: head.z + d.z * distance };
++    panel.drawable().then_some(panel)
+ }
+ 
+ struct State {
+@@ -212,7 +268,8 @@
+     let s = settings();
+     let mut state = lock(&STATE);
+     let State { placer, main_size, scanner_anchor } = &mut *state;
+-    let scanner_serial = scanner_anchor_serial();
++    let scanner_request = scanner_anchor_snapshot(origin);
++    let scanner_serial = scanner_request.map(|r| r.0);
+     // An empty, late or temporarily unmasked canvas is not a target release.
+     // Retain only the pose (never the old texture) until the request/origin changes.
+     if scanner_anchor.as_ref().is_some_and(|held| scanner_serial != Some(held.0) || origin != held.1) {
+@@ -250,12 +307,18 @@
+         // SURVEILLANCE is shared with cameras and sniper HUDs. Only ever anchor
+         // a nonempty, masked frame whose actual captured sprites are scanner-only.
+         if channel == place::SURVEILLANCE && canvas.scanner_only && !canvas.empty && canvas.masked {
+-            if let Some(serial) = scanner_serial {
+-                let held = scanner_anchor.get_or_insert_with(|| {
+-                    cvr_host::log!("[scanner-anchor] pose acquired serial={serial} origin={origin}\n");
+-                    (serial, origin, panel)
+-                });
+-                panel = held.2;
++            if let Some((serial, direction)) = scanner_request {
++                if scanner_anchor.is_none() {
++                    let anchored = match direction {
++                        Some(d) => scanner_target_panel(panel, frame.position, d),
++                        None => Some(panel), // legacy 1.4.1 request only
++                    };
++                    if let Some(anchored) = anchored {
++                        cvr_host::log!("[scanner-anchor] pose acquired serial={serial} origin={origin} target_direction={direction:?}\n");
++                        *scanner_anchor = Some((serial, origin, anchored));
++                    }
++                }
++                if let Some(held) = scanner_anchor.as_ref() { panel = held.2; }
+             }
+         }
+         if channel == place::MAIN {
+diff --git a/rust/crates/cvr-ffi/src/mechanics/eye_pointer.rs b/rust/crates/cvr-ffi/src/mechanics/eye_pointer.rs
+--- a/rust/crates/cvr-ffi/src/mechanics/eye_pointer.rs
++++ b/rust/crates/cvr-ffi/src/mechanics/eye_pointer.rs
+@@ -48,6 +48,20 @@
+         #[cfg(feature = "vrik")]
+         cvr_render::hud_frame::scanner_anchor_request(token);
+         if let Some(o) = out.cast::<bool>().as_mut() { *o = cfg!(feature = "vrik"); }
++    }
++}
++
++/// Direction-aware scanner anchor; the legacy one-argument native remains registered.
++pub(crate) unsafe extern "C" fn scanner_anchor_at(_ctx: *mut c_void, frame: *mut StackFrame, out: *mut c_void, _: i64) {
++    let mut token = 0i32;
++    let mut direction = [0.0f32; 4];
++    unsafe {
++        if let Some(f) = frame.as_mut() { f.get_parameter(&mut token); f.get_parameter(&mut direction); f.finish_params(); }
++        #[cfg(feature = "vrik")]
++        let ok = cvr_render::hud_frame::scanner_anchor_request_at(token, Some(direction));
++        #[cfg(not(feature = "vrik"))]
++        let ok = false;
++        if let Some(o) = out.cast::<bool>().as_mut() { *o = ok; }
+     }
+ }
+ 
+diff --git a/rust/crates/cvr-ffi/src/natives.rs b/rust/crates/cvr-ffi/src/natives.rs
+--- a/rust/crates/cvr-ffi/src/natives.rs
++++ b/rust/crates/cvr-ffi/src/natives.rs
+@@ -686,6 +686,7 @@
+     now(c"VRInteractionMenuOpen", crate::mechanics::eye_pointer::menu_open, Some(c"Bool"), &[]),
+     now(c"VRInteractionGaze", crate::mechanics::eye_pointer::gaze, Some(c"Vector4"), &[]),
+     now(c"VRScannerHudAnchor", crate::mechanics::eye_pointer::scanner_anchor, Some(c"Bool"), &[p(c"Int32", c"token")]),
++    now(c"VRScannerHudAnchorAt", crate::mechanics::eye_pointer::scanner_anchor_at, Some(c"Bool"), &[p(c"Int32", c"token"), p(c"Vector4", c"direction")]),
+     now(c"VRInteractionEyeMenuSettings", crate::mechanics::eye_pointer::settings, Some(c"Bool"), &[p(c"Bool", c"on"), p(c"Float", c"smoothingMs")]),
+     now(c"VRScannerAimPose", VRScannerAimPose, Some(c"Bool"), &[p(c"Vector4", c"point")]),
+     now(c"VRReachAim", VRReachAim, Some(c"Bool"), &[p(c"Vector4", c"point")]),
+diff --git a/rust/crates/cvr-ffi/src/hud_natives.rs b/rust/crates/cvr-ffi/src/hud_natives.rs
+--- a/rust/crates/cvr-ffi/src/hud_natives.rs
++++ b/rust/crates/cvr-ffi/src/hud_natives.rs
+@@ -1848,7 +1848,7 @@
+                 let fitted = fit_aspect(rect, tw, th);
+                 if fitted.width != rect.width || fitted.height != rect.height {
+                     note_fit(name, rect, tw, th);
+-                    if name == entry_hash(b"subtitles") {
++                    if name == entry_hash(b"subtitles") || name == entry_hash(b"quickhacks") {
+                         rect = fitted;
+                     }
+                 }

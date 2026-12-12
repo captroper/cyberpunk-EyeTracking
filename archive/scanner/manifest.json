@@ -1,0 +1,1108 @@
+{
+  "schema_version": 1,
+  "status": "historical source snapshots; not deployable packages",
+  "review_bundle_sha256": "C53484D01975F8F51B6C8696779396C575A6AFFC80C71F41FCDF394727AF1CAE",
+  "archives": [
+    {
+      "archive": "VRScanner-1.2-eye-tracking.zip",
+      "sha256": "A65F234366E390BC9BB1C2A0BDB2E0E689E570B91228D84D6BA0A0217DCEA02A",
+      "bytes": 14010,
+      "members": [
+        {
+          "path": "eye-input.patch",
+          "public_path": "archive/scanner/VRScanner-1.2-eye-tracking/eye-input.patch",
+          "original_sha256": "2CAD15457862D33459DC890F413900E53D8109C18F74CC02D4DC4EC4BA36490A",
+          "public_sha256": "2CAD15457862D33459DC890F413900E53D8109C18F74CC02D4DC4EC4BA36490A",
+          "original_bytes": 17817,
+          "public_bytes": 17817,
+          "redactions": []
+        },
+        {
+          "path": "game-files/bin/x64/plugins/cyber_engine_tweaks/mods/VRInteractionPointer/init.lua",
+          "public_path": "archive/scanner/VRScanner-1.2-eye-tracking/game-files/bin/x64/plugins/cyber_engine_tweaks/mods/VRInteractionPointer/init.lua",
+          "original_sha256": "B475637E2E624D08F3C5EF124F3CE6F2F946D6D7C208F4C95C746FA9CD3869BB",
+          "public_sha256": "B475637E2E624D08F3C5EF124F3CE6F2F946D6D7C208F4C95C746FA9CD3869BB",
+          "original_bytes": 17786,
+          "public_bytes": 17786,
+          "redactions": []
+        },
+        {
+          "path": "game-files/r6/scripts/VRInteractionPointer/Settings.reds",
+          "public_path": "archive/scanner/VRScanner-1.2-eye-tracking/game-files/r6/scripts/VRInteractionPointer/Settings.reds",
+          "original_sha256": "784BB6988D2B30AD041CBD4CED1F3B102F20722E7FD699B45AFE3E17A631FFC3",
+          "public_sha256": "784BB6988D2B30AD041CBD4CED1F3B102F20722E7FD699B45AFE3E17A631FFC3",
+          "original_bytes": 3310,
+          "public_bytes": 3310,
+          "redactions": []
+        },
+        {
+          "path": "README.txt",
+          "public_path": "archive/scanner/VRScanner-1.2-eye-tracking/README.txt",
+          "original_sha256": "85C359E848187BA96104A7D1484B8F4DF98DCE8ACB167875B6A5ACAAB1ECE313",
+          "public_sha256": "85C359E848187BA96104A7D1484B8F4DF98DCE8ACB167875B6A5ACAAB1ECE313",
+          "original_bytes": 2317,
+          "public_bytes": 2317,
+          "redactions": []
+        }
+      ]
+    },
+    {
+      "archive": "VRScanner-1.3-gaze-visuals.zip",
+      "sha256": "3D0949D70BA7F66BA149CD29B324CD6B4104C33E900804ED492695D9A2F55238",
+      "bytes": 8053,
+      "members": [
+        {
+          "path": "bin/x64/plugins/cyber_engine_tweaks/mods/VRInteractionPointer/init.lua",
+          "public_path": "archive/scanner/VRScanner-1.3-gaze-visuals/bin/x64/plugins/cyber_engine_tweaks/mods/VRInteractionPointer/init.lua",
+          "original_sha256": "6B92718A1E7E80F5072B44EB91E3E7D46C2239D90A4C18BAD1E6780368D6A9C6",
+          "public_sha256": "6B92718A1E7E80F5072B44EB91E3E7D46C2239D90A4C18BAD1E6780368D6A9C6",
+          "original_bytes": 20137,
+          "public_bytes": 20137,
+          "redactions": []
+        },
+        {
+          "path": "r6/scripts/VRInteractionPointer/Settings.reds",
+          "public_path": "archive/scanner/VRScanner-1.3-gaze-visuals/r6/scripts/VRInteractionPointer/Settings.reds",
+          "original_sha256": "62677E6C03C8448B4E21A650BCFAC51F145C6092219F7D96D194819CD4B77392",
+          "public_sha256": "62677E6C03C8448B4E21A650BCFAC51F145C6092219F7D96D194819CD4B77392",
+          "original_bytes": 3009,
+          "public_bytes": 3009,
+          "redactions": []
+        },
+        {
+          "path": "VRScanner-1.3-README.txt",
+          "public_path": "archive/scanner/VRScanner-1.3-gaze-visuals/VRScanner-1.3-README.txt",
+          "original_sha256": "62F5A6BB97E2946D93C5B7237F0C17669A8F65937751EC5A4E7D5262A783295A",
+          "public_sha256": "62F5A6BB97E2946D93C5B7237F0C17669A8F65937751EC5A4E7D5262A783295A",
+          "original_bytes": 1349,
+          "public_bytes": 1349,
+          "redactions": []
+        }
+      ]
+    },
+    {
+      "archive": "VRScanner-1.4-reading-assist.zip",
+      "sha256": "2470C0BE943C4FCB0C15F3D5BEAF75455695216281AF4A5DCEDC7C038C159B66",
+      "bytes": 12346,
+      "members": [
+        {
+          "path": "scanner-reading.patch",
+          "public_path": "archive/scanner/VRScanner-1.4-reading-assist/scanner-reading.patch",
+          "original_sha256": "9E5E644ECC15275FA148B1ABECC0503C86B09E76223AC3BFDCC0604D58A57F8F",
+          "public_sha256": "9E5E644ECC15275FA148B1ABECC0503C86B09E76223AC3BFDCC0604D58A57F8F",
+          "original_bytes": 7309,
+          "public_bytes": 7309,
+          "redactions": []
+        },
+        {
+          "path": "game-files/bin/x64/plugins/cyber_engine_tweaks/mods/VRInteractionPointer/init.lua",
+          "public_path": "archive/scanner/VRScanner-1.4-reading-assist/game-files/bin/x64/plugins/cyber_engine_tweaks/mods/VRInteractionPointer/init.lua",
+          "original_sha256": "2289C99C98135CC0C7808DD07E3535DED36EAFC93D587303B32516C782007473",
+          "public_sha256": "2289C99C98135CC0C7808DD07E3535DED36EAFC93D587303B32516C782007473",
+          "original_bytes": 24587,
+          "public_bytes": 24587,
+          "redactions": []
+        },
+        {
+          "path": "game-files/r6/scripts/VRInteractionPointer/Settings.reds",
+          "public_path": "archive/scanner/VRScanner-1.4-reading-assist/game-files/r6/scripts/VRInteractionPointer/Settings.reds",
+          "original_sha256": "4CE52A106B959DA9ACFC0B2C6B954D83BF03EDC3A29BBF45C8840A8275CA7406",
+          "public_sha256": "4CE52A106B959DA9ACFC0B2C6B954D83BF03EDC3A29BBF45C8840A8275CA7406",
+          "original_bytes": 3549,
+          "public_bytes": 3549,
+          "redactions": []
+        },
+        {
+          "path": "README.txt",
+          "public_path": "archive/scanner/VRScanner-1.4-reading-assist/README.txt",
+          "original_sha256": "82C0D8EAB982D7599D2EC9E4599E27C592933472AA204789F6B2F3880180EBB3",
+          "public_sha256": "82C0D8EAB982D7599D2EC9E4599E27C592933472AA204789F6B2F3880180EBB3",
+          "original_bytes": 1524,
+          "public_bytes": 1524,
+          "redactions": []
+        }
+      ]
+    },
+    {
+      "archive": "VRScanner-1.4.1-anchor-diagnostics.zip",
+      "sha256": "DA8DA0D7FB0A913AC830227BFCC6BCDAF03DE7D566004055CE4DAA1FF0C60437",
+      "bytes": 11255,
+      "members": [
+        {
+          "path": "scanner-anchor-fix.patch",
+          "public_path": "archive/scanner/VRScanner-1.4.1-anchor-diagnostics/scanner-anchor-fix.patch",
+          "original_sha256": "626BF02CE310249C2E8B9136360CEAE48587AD8227DD8B38560FB897B4504C6E",
+          "public_sha256": "626BF02CE310249C2E8B9136360CEAE48587AD8227DD8B38560FB897B4504C6E",
+          "original_bytes": 6383,
+          "public_bytes": 6383,
+          "redactions": []
+        },
+        {
+          "path": "game-files/bin/x64/plugins/cyber_engine_tweaks/mods/VRInteractionPointer/init.lua",
+          "public_path": "archive/scanner/VRScanner-1.4.1-anchor-diagnostics/game-files/bin/x64/plugins/cyber_engine_tweaks/mods/VRInteractionPointer/init.lua",
+          "original_sha256": "FCF8FF889001F2B532BCF8420EDF4F58DF260A46DF9025047758DCDECE563F86",
+          "public_sha256": "FCF8FF889001F2B532BCF8420EDF4F58DF260A46DF9025047758DCDECE563F86",
+          "original_bytes": 25473,
+          "public_bytes": 25473,
+          "redactions": []
+        },
+        {
+          "path": "README.txt",
+          "public_path": "archive/scanner/VRScanner-1.4.1-anchor-diagnostics/README.txt",
+          "original_sha256": "C4BA0857AC75C96B531141FE11A452F12389E4C88B9E41450AF24CF1CB920539",
+          "public_sha256": "C4BA0857AC75C96B531141FE11A452F12389E4C88B9E41450AF24CF1CB920539",
+          "original_bytes": 1000,
+          "public_bytes": 1000,
+          "redactions": []
+        }
+      ]
+    },
+    {
+      "archive": "VRScanner-1.4.10-adaptive-framing-trial.zip",
+      "sha256": "353466ACA39326EE429FDF6830C195B4BA963659265C9A8234989D803ECEDC52",
+      "bytes": 6418,
+      "members": [
+        {
+          "path": "scanner-adaptive-framing.patch",
+          "public_path": "archive/scanner/VRScanner-1.4.10-adaptive-framing-trial/scanner-adaptive-framing.patch",
+          "original_sha256": "78FCA5160A519D84DE2811C6E5E2353A56FC08C993CCF686C11EEC84EB417627",
+          "public_sha256": "78FCA5160A519D84DE2811C6E5E2353A56FC08C993CCF686C11EEC84EB417627",
+          "original_bytes": 13767,
+          "public_bytes": 13767,
+          "redactions": []
+        },
+        {
+          "path": "README.txt",
+          "public_path": "archive/scanner/VRScanner-1.4.10-adaptive-framing-trial/README.txt",
+          "original_sha256": "F4851EBB55EBBD87F0520E0992479451C59FEDECDC111B95EFC4417875B25017",
+          "public_sha256": "F4851EBB55EBBD87F0520E0992479451C59FEDECDC111B95EFC4417875B25017",
+          "original_bytes": 2171,
+          "public_bytes": 2171,
+          "redactions": []
+        }
+      ]
+    },
+    {
+      "archive": "VRScanner-1.4.11-mesh-streaming-trial.zip",
+      "sha256": "B268186A40F39E9A8ED0570E9F47B77E2311B4AA1D6B093F9FBC6799C477A5F0",
+      "bytes": 4794,
+      "members": [
+        {
+          "path": "scanner-mesh-streaming.patch",
+          "public_path": "archive/scanner/VRScanner-1.4.11-mesh-streaming-trial/scanner-mesh-streaming.patch",
+          "original_sha256": "B7566F9D01D656F5D4979B57D34BCC088076091B286E3C3F0C5E9E0DCC3541A0",
+          "public_sha256": "B7566F9D01D656F5D4979B57D34BCC088076091B286E3C3F0C5E9E0DCC3541A0",
+          "original_bytes": 11436,
+          "public_bytes": 11436,
+          "redactions": []
+        },
+        {
+          "path": "README.txt",
+          "public_path": "archive/scanner/VRScanner-1.4.11-mesh-streaming-trial/README.txt",
+          "original_sha256": "12DD683761F91B5D2F7FD4BBEB2C7F0C38C224BADE78EA0740B5E244DCB3890C",
+          "public_sha256": "12DD683761F91B5D2F7FD4BBEB2C7F0C38C224BADE78EA0740B5E244DCB3890C",
+          "original_bytes": 1440,
+          "public_bytes": 1440,
+          "redactions": []
+        }
+      ]
+    },
+    {
+      "archive": "VRScanner-1.4.12-camera-helper-trial.zip",
+      "sha256": "BE0FDE3B866EC1263E0E0250FE6892B33C4E2CF092914ADD72C83C17D282EF0A",
+      "bytes": 1774,
+      "members": [
+        {
+          "path": "scanner-camera-helper.patch",
+          "public_path": "archive/scanner/VRScanner-1.4.12-camera-helper-trial/scanner-camera-helper.patch",
+          "original_sha256": "C31F5A54502EBF463FC00B34E5A0B14D95646DD0DEDF59FC9320A37CB79D2E7B",
+          "public_sha256": "C31F5A54502EBF463FC00B34E5A0B14D95646DD0DEDF59FC9320A37CB79D2E7B",
+          "original_bytes": 2606,
+          "public_bytes": 2606,
+          "redactions": []
+        },
+        {
+          "path": "README.txt",
+          "public_path": "archive/scanner/VRScanner-1.4.12-camera-helper-trial/README.txt",
+          "original_sha256": "D7BFFA532E053E286B07DDA3FF1D1DEB39F383E0AA7679561BFDE82752EA2CFE",
+          "public_sha256": "D7BFFA532E053E286B07DDA3FF1D1DEB39F383E0AA7679561BFDE82752EA2CFE",
+          "original_bytes": 540,
+          "public_bytes": 540,
+          "redactions": []
+        }
+      ]
+    },
+    {
+      "archive": "VRScanner-1.4.13-framing-refinement.zip",
+      "sha256": "97EE9AF080A1587A5F76FAC92816EA2EBC8A0C311F7B7AFC61F82D6401FE6DF7",
+      "bytes": 2440,
+      "members": [
+        {
+          "path": "scanner-framing-refinement.patch",
+          "public_path": "archive/scanner/VRScanner-1.4.13-framing-refinement/scanner-framing-refinement.patch",
+          "original_sha256": "FBB961E0F3606420261C05BE8F612F287576DCE6AD155C5236F52E3329C08992",
+          "public_sha256": "FBB961E0F3606420261C05BE8F612F287576DCE6AD155C5236F52E3329C08992",
+          "original_bytes": 4012,
+          "public_bytes": 4012,
+          "redactions": []
+        },
+        {
+          "path": "README.txt",
+          "public_path": "archive/scanner/VRScanner-1.4.13-framing-refinement/README.txt",
+          "original_sha256": "27207D2B220D3C707CE29DAA9B5AFB54DAB84F5AD02FACA6246E5739DF67BACE",
+          "public_sha256": "27207D2B220D3C707CE29DAA9B5AFB54DAB84F5AD02FACA6246E5739DF67BACE",
+          "original_bytes": 1275,
+          "public_bytes": 1275,
+          "redactions": []
+        }
+      ]
+    },
+    {
+      "archive": "VRScanner-1.4.14-spacing-only-trial.zip",
+      "sha256": "FC94B5DD7D9F78FBD7D6EB36C259C069547F79EB33BD8132F28109FA2D00D079",
+      "bytes": 1740,
+      "members": [
+        {
+          "path": "scanner-spacing-only.patch",
+          "public_path": "archive/scanner/VRScanner-1.4.14-spacing-only-trial/scanner-spacing-only.patch",
+          "original_sha256": "13CBC3ACD1865539E5ADD161E07A767411ED10777A56A71DDA06ABA7748D014F",
+          "public_sha256": "13CBC3ACD1865539E5ADD161E07A767411ED10777A56A71DDA06ABA7748D014F",
+          "original_bytes": 3094,
+          "public_bytes": 3094,
+          "redactions": []
+        },
+        {
+          "path": "README.txt",
+          "public_path": "archive/scanner/VRScanner-1.4.14-spacing-only-trial/README.txt",
+          "original_sha256": "A860A841A095EEE2419E47E8EF7B05B7C307199306BCA9D6EA89E0E28CAB8089",
+          "public_sha256": "A860A841A095EEE2419E47E8EF7B05B7C307199306BCA9D6EA89E0E28CAB8089",
+          "original_bytes": 614,
+          "public_bytes": 614,
+          "redactions": []
+        }
+      ]
+    },
+    {
+      "archive": "VRScanner-1.4.2-quickhack-anchor.zip",
+      "sha256": "339D642C811D4EB44B41F1CC4C843BD3B61E1B0A18BE5644A578FB64D131B2A2",
+      "bytes": 2340,
+      "members": [
+        {
+          "path": "scanner-quickhack-anchor.patch",
+          "public_path": "archive/scanner/VRScanner-1.4.2-quickhack-anchor/scanner-quickhack-anchor.patch",
+          "original_sha256": "7D97F9E903AB5EC655BEA7FBB9AAA2D4653804BB3B918DE1106ED65A74CEA200",
+          "public_sha256": "7D97F9E903AB5EC655BEA7FBB9AAA2D4653804BB3B918DE1106ED65A74CEA200",
+          "original_bytes": 3509,
+          "public_bytes": 3509,
+          "redactions": []
+        },
+        {
+          "path": "README.txt",
+          "public_path": "archive/scanner/VRScanner-1.4.2-quickhack-anchor/README.txt",
+          "original_sha256": "221007B5363CCA2B64FA73906E06AF80BF0BCA4F1391506363B1A7B6B2948FA9",
+          "public_sha256": "221007B5363CCA2B64FA73906E06AF80BF0BCA4F1391506363B1A7B6B2948FA9",
+          "original_bytes": 1286,
+          "public_bytes": 1286,
+          "redactions": []
+        }
+      ]
+    },
+    {
+      "archive": "VRScanner-1.4.3-target-anchor.zip",
+      "sha256": "000CE7CA2AD9606898C7A0BB19F3137296E1CE428F51CF6B795D15D756E8A200",
+      "bytes": 12365,
+      "members": [
+        {
+          "path": "scanner-target-anchor.patch",
+          "public_path": "archive/scanner/VRScanner-1.4.3-target-anchor/scanner-target-anchor.patch",
+          "original_sha256": "0F30CBDC01BF05E5C7BA127CFE4D2EF6FCD44D7DB356834DACD4EFD802F6B557",
+          "public_sha256": "0F30CBDC01BF05E5C7BA127CFE4D2EF6FCD44D7DB356834DACD4EFD802F6B557",
+          "original_bytes": 9408,
+          "public_bytes": 9408,
+          "redactions": []
+        },
+        {
+          "path": "game-files/bin/x64/plugins/cyber_engine_tweaks/mods/VRInteractionPointer/init.lua",
+          "public_path": "archive/scanner/VRScanner-1.4.3-target-anchor/game-files/bin/x64/plugins/cyber_engine_tweaks/mods/VRInteractionPointer/init.lua",
+          "original_sha256": "38E2B7A19B6E1E0344B137B916661B27B05499D2386B9A722B106AEEA2BD7B74",
+          "public_sha256": "38E2B7A19B6E1E0344B137B916661B27B05499D2386B9A722B106AEEA2BD7B74",
+          "original_bytes": 26454,
+          "public_bytes": 26454,
+          "redactions": []
+        },
+        {
+          "path": "README.txt",
+          "public_path": "archive/scanner/VRScanner-1.4.3-target-anchor/README.txt",
+          "original_sha256": "5B639068FB00C24449712D4AB0F7F7ACEC8ABBFE20E83A155449552DAA03CA14",
+          "public_sha256": "5B639068FB00C24449712D4AB0F7F7ACEC8ABBFE20E83A155449552DAA03CA14",
+          "original_bytes": 1487,
+          "public_bytes": 1487,
+          "redactions": []
+        }
+      ]
+    },
+    {
+      "archive": "VRScanner-1.4.4-entity-anchor.zip",
+      "sha256": "A294CBB8DBA2D71BE8697970E0EC9597231589E56086BA33FAE93A856E5EAD76",
+      "bytes": 10017,
+      "members": [
+        {
+          "path": "bin/x64/plugins/cyber_engine_tweaks/mods/VRInteractionPointer/init.lua",
+          "public_path": "archive/scanner/VRScanner-1.4.4-entity-anchor/bin/x64/plugins/cyber_engine_tweaks/mods/VRInteractionPointer/init.lua",
+          "original_sha256": "65873A34282DF29B616AAE6D53BD3055000BBEF2AE7B4B8AAAEC5603ABD3160A",
+          "public_sha256": "65873A34282DF29B616AAE6D53BD3055000BBEF2AE7B4B8AAAEC5603ABD3160A",
+          "original_bytes": 30069,
+          "public_bytes": 30069,
+          "redactions": []
+        },
+        {
+          "path": "VRScanner-1.4.4-README.txt",
+          "public_path": "archive/scanner/VRScanner-1.4.4-entity-anchor/VRScanner-1.4.4-README.txt",
+          "original_sha256": "56000B72960A145D548088145C628C0898BADB2CAC88FEB70A3E00A932F97F06",
+          "public_sha256": "56000B72960A145D548088145C628C0898BADB2CAC88FEB70A3E00A932F97F06",
+          "original_bytes": 883,
+          "public_bytes": 883,
+          "redactions": []
+        }
+      ]
+    },
+    {
+      "archive": "VRScanner-1.4.4-projection-diagnostics.zip",
+      "sha256": "F224730B6680D89FDBCA1830A17E9A56776816B2886A6B2EF13B6EBFC3D72AB8",
+      "bytes": 10317,
+      "members": [
+        {
+          "path": "bin/x64/plugins/cyber_engine_tweaks/mods/VRInteractionPointer/init.lua",
+          "public_path": "archive/scanner/VRScanner-1.4.4-projection-diagnostics/bin/x64/plugins/cyber_engine_tweaks/mods/VRInteractionPointer/init.lua",
+          "original_sha256": "1A94FDCE2162F156B4154978DCB4C44FCF452FAB27A1A391BB15B32321DE0C75",
+          "public_sha256": "1A94FDCE2162F156B4154978DCB4C44FCF452FAB27A1A391BB15B32321DE0C75",
+          "original_bytes": 32077,
+          "public_bytes": 32077,
+          "redactions": []
+        },
+        {
+          "path": "VRScanner-projection-diagnostics.txt",
+          "public_path": "archive/scanner/VRScanner-1.4.4-projection-diagnostics/VRScanner-projection-diagnostics.txt",
+          "original_sha256": "0CDEE4218AA1B6783C2A2983E75F710C4D1D4DF07A704B90B5B4E3E0D37CD188",
+          "public_sha256": "0CDEE4218AA1B6783C2A2983E75F710C4D1D4DF07A704B90B5B4E3E0D37CD188",
+          "original_bytes": 469,
+          "public_bytes": 469,
+          "redactions": []
+        }
+      ]
+    },
+    {
+      "archive": "VRScanner-1.4.6-depth-trial.zip",
+      "sha256": "1972E490CF7E3A514EDA864664ACFF5683B8B66E90C259C7A14B62AF08ABED31",
+      "bytes": 13500,
+      "members": [
+        {
+          "path": "scanner-depth-trial.patch",
+          "public_path": "archive/scanner/VRScanner-1.4.6-depth-trial/scanner-depth-trial.patch",
+          "original_sha256": "3E16B14A2F0F7AD16C433C905518CF39EF27F370F581A6A62D013240AA9BAC8B",
+          "public_sha256": "3E16B14A2F0F7AD16C433C905518CF39EF27F370F581A6A62D013240AA9BAC8B",
+          "original_bytes": 7514,
+          "public_bytes": 7514,
+          "redactions": []
+        },
+        {
+          "path": "game-files/bin/x64/plugins/cyber_engine_tweaks/mods/VRInteractionPointer/init.lua",
+          "public_path": "archive/scanner/VRScanner-1.4.6-depth-trial/game-files/bin/x64/plugins/cyber_engine_tweaks/mods/VRInteractionPointer/init.lua",
+          "original_sha256": "0748A275A2B899AC5CB615AE54E4407E0F5EA620C9C3F136A2E73719A037048F",
+          "public_sha256": "0748A275A2B899AC5CB615AE54E4407E0F5EA620C9C3F136A2E73719A037048F",
+          "original_bytes": 32521,
+          "public_bytes": 32521,
+          "redactions": []
+        },
+        {
+          "path": "README.txt",
+          "public_path": "archive/scanner/VRScanner-1.4.6-depth-trial/README.txt",
+          "original_sha256": "6B792F00658284D29A71A096A2C41B1A1F3AA3C0C277900044E1190ACEDEC0F3",
+          "public_sha256": "6B792F00658284D29A71A096A2C41B1A1F3AA3C0C277900044E1190ACEDEC0F3",
+          "original_bytes": 1233,
+          "public_bytes": 1233,
+          "redactions": []
+        }
+      ]
+    },
+    {
+      "archive": "VRScanner-1.4.7-cleanup-and-migration-prep.zip",
+      "sha256": "E5D7599A91BB5B69DB1E539202F328E8B44AB4EDE12BC2B4082B6A058D0A384C",
+      "bytes": 22309,
+      "members": [
+        {
+          "path": "Finalize-Scanner.ps1",
+          "public_path": "archive/scanner/VRScanner-1.4.7-cleanup-and-migration-prep/Finalize-Scanner.ps1",
+          "original_sha256": "F42011042B9A68D652056EA28EA92E2B36B144BB13A8E08C6E7CD7822D153CF9",
+          "public_sha256": "D45DF27CFEA6F5EFA9F6CB18FB7E9F6CDF1E4F79FD75EF335583D12C526F9642",
+          "original_bytes": 4652,
+          "public_bytes": 4629,
+          "redactions": [
+            "Local game installation path replaced by placeholder; historical script must not be executed as-is."
+          ]
+        },
+        {
+          "path": "Prepare-Migration.ps1",
+          "public_path": "archive/scanner/VRScanner-1.4.7-cleanup-and-migration-prep/Prepare-Migration.ps1",
+          "original_sha256": "0A10EF70B3CA16136E4EC0F119D0EECBEF0F53C8E181FAA5CB2A0CB7A9528298",
+          "public_sha256": "971618BEDEFD4558D347058061212EB8AA330619E16E9C79D8DA4212FA5743D1",
+          "original_bytes": 3404,
+          "public_bytes": 3381,
+          "redactions": [
+            "Local game installation path replaced by placeholder; historical script must not be executed as-is."
+          ]
+        },
+        {
+          "path": "README.txt",
+          "public_path": "archive/scanner/VRScanner-1.4.7-cleanup-and-migration-prep/README.txt",
+          "original_sha256": "4CA8088923EB32B48364A177496D06B606525577801F4B5196B3856A6952AD72",
+          "public_sha256": "4CA8088923EB32B48364A177496D06B606525577801F4B5196B3856A6952AD72",
+          "original_bytes": 1400,
+          "public_bytes": 1400,
+          "redactions": []
+        },
+        {
+          "path": "init.lua",
+          "public_path": "archive/scanner/VRScanner-1.4.7-cleanup-and-migration-prep/init.lua",
+          "original_sha256": "F8591F69307FDB20DFBEDE1F33919F6F394B8EA80142CB17883AB4CE0254911E",
+          "public_sha256": "F8591F69307FDB20DFBEDE1F33919F6F394B8EA80142CB17883AB4CE0254911E",
+          "original_bytes": 30088,
+          "public_bytes": 30088,
+          "redactions": []
+        },
+        {
+          "path": "rollback-and-cleanup.patch",
+          "public_path": "archive/scanner/VRScanner-1.4.7-cleanup-and-migration-prep/rollback-and-cleanup.patch",
+          "original_sha256": "36DC590FEF2044B9F53D2AF3B53E21D618393E8978D4538B540B3FD0233F675C",
+          "public_sha256": "36DC590FEF2044B9F53D2AF3B53E21D618393E8978D4538B540B3FD0233F675C",
+          "original_bytes": 25894,
+          "public_bytes": 25894,
+          "redactions": []
+        }
+      ]
+    },
+    {
+      "archive": "VRScanner-1.4.7-parallax-trial.zip",
+      "sha256": "287E2F3E3326FA70D14B809BE0518087ABB48278CF0FC9FBB063116C97A96723",
+      "bytes": 12887,
+      "members": [
+        {
+          "path": "scanner-parallax-trial.patch",
+          "public_path": "archive/scanner/VRScanner-1.4.7-parallax-trial/scanner-parallax-trial.patch",
+          "original_sha256": "EA3F4097AB0313372A787A5A8132068C648C1CEA43106C656FBDEFD11C4217E2",
+          "public_sha256": "EA3F4097AB0313372A787A5A8132068C648C1CEA43106C656FBDEFD11C4217E2",
+          "original_bytes": 6383,
+          "public_bytes": 6383,
+          "redactions": []
+        },
+        {
+          "path": "game-files/bin/x64/plugins/cyber_engine_tweaks/mods/VRInteractionPointer/init.lua",
+          "public_path": "archive/scanner/VRScanner-1.4.7-parallax-trial/game-files/bin/x64/plugins/cyber_engine_tweaks/mods/VRInteractionPointer/init.lua",
+          "original_sha256": "7BEEDA66A4FF1AF16401D13566476B7C428BC17ACC46E6D81E4789A01421BBD5",
+          "public_sha256": "7BEEDA66A4FF1AF16401D13566476B7C428BC17ACC46E6D81E4789A01421BBD5",
+          "original_bytes": 32539,
+          "public_bytes": 32539,
+          "redactions": []
+        },
+        {
+          "path": "README.txt",
+          "public_path": "archive/scanner/VRScanner-1.4.7-parallax-trial/README.txt",
+          "original_sha256": "0208528805D454BB5E1B13E2380B5B236D728080E3959F217A6865190F3B37D2",
+          "public_sha256": "0208528805D454BB5E1B13E2380B5B236D728080E3959F217A6865190F3B37D2",
+          "original_bytes": 1059,
+          "public_bytes": 1059,
+          "redactions": []
+        }
+      ]
+    },
+    {
+      "archive": "VRScanner-1.4.8-canvas-center-probe.zip",
+      "sha256": "60AE34A98E78BCC4D5F9927E98870B59412B06B7713EC201A728E080CFA9A36D",
+      "bytes": 2037,
+      "members": [
+        {
+          "path": "scanner-canvas-center-probe.patch",
+          "public_path": "archive/scanner/VRScanner-1.4.8-canvas-center-probe/scanner-canvas-center-probe.patch",
+          "original_sha256": "6FDF543DEA6432BC0B931A7C64AA4C33FD0C67349CDA6E2F0E0B23EB72AD0F23",
+          "public_sha256": "6FDF543DEA6432BC0B931A7C64AA4C33FD0C67349CDA6E2F0E0B23EB72AD0F23",
+          "original_bytes": 3415,
+          "public_bytes": 3415,
+          "redactions": []
+        },
+        {
+          "path": "README.txt",
+          "public_path": "archive/scanner/VRScanner-1.4.8-canvas-center-probe/README.txt",
+          "original_sha256": "2B1D4A7B9B397532FF036656371E71F32CB8B319C06BF4D4CDAFF3E2AA06BDFE",
+          "public_sha256": "2B1D4A7B9B397532FF036656371E71F32CB8B319C06BF4D4CDAFF3E2AA06BDFE",
+          "original_bytes": 666,
+          "public_bytes": 666,
+          "redactions": []
+        }
+      ]
+    },
+    {
+      "archive": "VRScanner-1.4.9-device-layout-trial.zip",
+      "sha256": "16FC86872DCA304673F418E9B19009A773DF1FA8C80C9148278A7767ADD30FC8",
+      "bytes": 2447,
+      "members": [
+        {
+          "path": "scanner-device-layout.patch",
+          "public_path": "archive/scanner/VRScanner-1.4.9-device-layout-trial/scanner-device-layout.patch",
+          "original_sha256": "AB40A8FBE388D44E01CC9D2AAE578FB3D704F83F8DB843D596FBA448107C7312",
+          "public_sha256": "AB40A8FBE388D44E01CC9D2AAE578FB3D704F83F8DB843D596FBA448107C7312",
+          "original_bytes": 4306,
+          "public_bytes": 4306,
+          "redactions": []
+        },
+        {
+          "path": "README.txt",
+          "public_path": "archive/scanner/VRScanner-1.4.9-device-layout-trial/README.txt",
+          "original_sha256": "5E6E508DD7B771A3462F089F5266F67F4482FA1FE0BE6B0869A7248928C8E3A1",
+          "public_sha256": "5E6E508DD7B771A3462F089F5266F67F4482FA1FE0BE6B0869A7248928C8E3A1",
+          "original_bytes": 744,
+          "public_bytes": 744,
+          "redactions": []
+        }
+      ]
+    },
+    {
+      "archive": "VRScanner-Alignment-Probe.zip",
+      "sha256": "7B8C014EA723E0B8A2ADB8F8D7340049961F3C78175473DADD37A289DE87E59E",
+      "bytes": 2197,
+      "members": [
+        {
+          "path": "bin/x64/plugins/cyber_engine_tweaks/mods/VRScannerAlignmentProbe/init.lua",
+          "public_path": "archive/scanner/VRScanner-Alignment-Probe/bin/x64/plugins/cyber_engine_tweaks/mods/VRScannerAlignmentProbe/init.lua",
+          "original_sha256": "1D40CDE61EEC2F3C9BD0BA15526CF70BA60B58CB51FC99B142E722D0FCE9A926",
+          "public_sha256": "1D40CDE61EEC2F3C9BD0BA15526CF70BA60B58CB51FC99B142E722D0FCE9A926",
+          "original_bytes": 5463,
+          "public_bytes": 5463,
+          "redactions": []
+        }
+      ]
+    },
+    {
+      "archive": "VRScanner-angular-test.zip",
+      "sha256": "978A8F1B242482F0FC138ED5F655CA5676B327A4EFDD7957C8E201330AC9BB96",
+      "bytes": 8711,
+      "members": [
+        {
+          "path": "bin/x64/plugins/cyber_engine_tweaks/mods/VRInteractionPointer/init.lua",
+          "public_path": "archive/scanner/VRScanner-angular-test/bin/x64/plugins/cyber_engine_tweaks/mods/VRInteractionPointer/init.lua",
+          "original_sha256": "F3B4FD2862DDE5672318F92A4023F850345811FEE6C121B61703CF8D67D2E621",
+          "public_sha256": "F3B4FD2862DDE5672318F92A4023F850345811FEE6C121B61703CF8D67D2E621",
+          "original_bytes": 22365,
+          "public_bytes": 22365,
+          "redactions": []
+        },
+        {
+          "path": "r6/scripts/VRInteractionPointer/Settings.reds",
+          "public_path": "archive/scanner/VRScanner-angular-test/r6/scripts/VRInteractionPointer/Settings.reds",
+          "original_sha256": "A21F111662FDE6805ADCA6D9C50B607E85C041365AE1921AFBD59C9B6275D876",
+          "public_sha256": "A21F111662FDE6805ADCA6D9C50B607E85C041365AE1921AFBD59C9B6275D876",
+          "original_bytes": 4746,
+          "public_bytes": 4746,
+          "redactions": []
+        },
+        {
+          "path": "VRScanner-angular-test-README.txt",
+          "public_path": "archive/scanner/VRScanner-angular-test/VRScanner-angular-test-README.txt",
+          "original_sha256": "FB39EC0ADC5F62FC8A27AA59D7B6D36512727B98B44673A0C3B5F3F5B8A85DEA",
+          "public_sha256": "FB39EC0ADC5F62FC8A27AA59D7B6D36512727B98B44673A0C3B5F3F5B8A85DEA",
+          "original_bytes": 1107,
+          "public_bytes": 1107,
+          "redactions": []
+        }
+      ]
+    },
+    {
+      "archive": "VRScanner-boundary-measurement.zip",
+      "sha256": "F477437707BD19E1469226A8B1BA72846029F1B587DEF83540A36BD56FBB4519",
+      "bytes": 8573,
+      "members": [
+        {
+          "path": "bin/x64/plugins/cyber_engine_tweaks/mods/VRInteractionPointer/init.lua",
+          "public_path": "archive/scanner/VRScanner-boundary-measurement/bin/x64/plugins/cyber_engine_tweaks/mods/VRInteractionPointer/init.lua",
+          "original_sha256": "17CB855773A8663A3D0D6835B81E79B2E2EEC142F3B8277EC39578A20177C496",
+          "public_sha256": "17CB855773A8663A3D0D6835B81E79B2E2EEC142F3B8277EC39578A20177C496",
+          "original_bytes": 26144,
+          "public_bytes": 26144,
+          "redactions": []
+        },
+        {
+          "path": "VRScanner-Boundary-README.txt",
+          "public_path": "archive/scanner/VRScanner-boundary-measurement/VRScanner-Boundary-README.txt",
+          "original_sha256": "FFCE5679BCC375DBAF211DB5DAAD370B076AB3EF6BE2493EE5D9417180745058",
+          "public_sha256": "FFCE5679BCC375DBAF211DB5DAAD370B076AB3EF6BE2493EE5D9417180745058",
+          "original_bytes": 576,
+          "public_bytes": 576,
+          "redactions": []
+        }
+      ]
+    },
+    {
+      "archive": "VRScanner-cached-orientation.zip",
+      "sha256": "3B45ECB4572564230A8C32164E0B60B0A47AEF8381D79DFBA37E37D03F5B8E39",
+      "bytes": 12370,
+      "members": [
+        {
+          "path": "scanner-pose.patch",
+          "public_path": "archive/scanner/VRScanner-cached-orientation/scanner-pose.patch",
+          "original_sha256": "6C859619AAFEBB9AE8ADBD6D97D49EA61DF9C57FFA25446BEBDA40307903FEB6",
+          "public_sha256": "6C859619AAFEBB9AE8ADBD6D97D49EA61DF9C57FFA25446BEBDA40307903FEB6",
+          "original_bytes": 10963,
+          "public_bytes": 10963,
+          "redactions": []
+        },
+        {
+          "path": "README.txt",
+          "public_path": "archive/scanner/VRScanner-cached-orientation/README.txt",
+          "original_sha256": "D62679378CC29D2DADD2F5B77D83EA06834E45BDFEC4E8EA5E55E8AF1B2E52D8",
+          "public_sha256": "D62679378CC29D2DADD2F5B77D83EA06834E45BDFEC4E8EA5E55E8AF1B2E52D8",
+          "original_bytes": 1539,
+          "public_bytes": 1539,
+          "redactions": []
+        },
+        {
+          "path": "game-files/bin/x64/plugins/cyber_engine_tweaks/mods/VRInteractionPointer/init.lua",
+          "public_path": "archive/scanner/VRScanner-cached-orientation/game-files/bin/x64/plugins/cyber_engine_tweaks/mods/VRInteractionPointer/init.lua",
+          "original_sha256": "9F34332BC9C254FE49397AF32C42E7AD266F540419AD712A3FBE0B1BCD670B81",
+          "public_sha256": "9F34332BC9C254FE49397AF32C42E7AD266F540419AD712A3FBE0B1BCD670B81",
+          "original_bytes": 22705,
+          "public_bytes": 22705,
+          "redactions": []
+        },
+        {
+          "path": "game-files/r6/scripts/VRInteractionPointer/Settings.reds",
+          "public_path": "archive/scanner/VRScanner-cached-orientation/game-files/r6/scripts/VRInteractionPointer/Settings.reds",
+          "original_sha256": "FB14DF1A4BB15371F042B28012A8D2A38CE800B85EDA37B9DE0EB52949F42051",
+          "public_sha256": "FB14DF1A4BB15371F042B28012A8D2A38CE800B85EDA37B9DE0EB52949F42051",
+          "original_bytes": 4949,
+          "public_bytes": 4949,
+          "redactions": []
+        }
+      ]
+    },
+    {
+      "archive": "VRScanner-clean-1.0.zip",
+      "sha256": "4646112E5E70CA07892A50722EDC4BBFACD01F1270E06F0C0CE57E8E06E6CC0C",
+      "bytes": 6795,
+      "members": [
+        {
+          "path": "bin/x64/plugins/cyber_engine_tweaks/mods/VRInteractionPointer/init.lua",
+          "public_path": "archive/scanner/VRScanner-clean-1.0/bin/x64/plugins/cyber_engine_tweaks/mods/VRInteractionPointer/init.lua",
+          "original_sha256": "ABC9778D6B09B281AC6E64DE9C4FA0D8BD70A02ACC0104920A06DEAEDB72F57A",
+          "public_sha256": "ABC9778D6B09B281AC6E64DE9C4FA0D8BD70A02ACC0104920A06DEAEDB72F57A",
+          "original_bytes": 15221,
+          "public_bytes": 15221,
+          "redactions": []
+        },
+        {
+          "path": "r6/scripts/VRInteractionPointer/Settings.reds",
+          "public_path": "archive/scanner/VRScanner-clean-1.0/r6/scripts/VRInteractionPointer/Settings.reds",
+          "original_sha256": "EF441A62E52A711A2DD735305A9386BF7C824C5FE2C1DF65C5C1E4E88A2D3CB2",
+          "public_sha256": "EF441A62E52A711A2DD735305A9386BF7C824C5FE2C1DF65C5C1E4E88A2D3CB2",
+          "original_bytes": 2603,
+          "public_bytes": 2603,
+          "redactions": []
+        },
+        {
+          "path": "VRScanner-Clean-README.txt",
+          "public_path": "archive/scanner/VRScanner-clean-1.0/VRScanner-Clean-README.txt",
+          "original_sha256": "091682789AAF2671CFA50DF92479CF70AB49F7F4CFEEDA368F4E8658662D3082",
+          "public_sha256": "091682789AAF2671CFA50DF92479CF70AB49F7F4CFEEDA368F4E8658662D3082",
+          "original_bytes": 1490,
+          "public_bytes": 1490,
+          "redactions": []
+        }
+      ]
+    },
+    {
+      "archive": "VRScanner-compact-panels-v2.zip",
+      "sha256": "56BFAA2338E49EDB1B664B6B5110FADD583DEBF3B0B9F784AD9066FA5C265991",
+      "bytes": 13627,
+      "members": [
+        {
+          "path": "r6/scripts/CyberpunkVRPort_ScannerHud/vrport_scanner_hud.reds",
+          "public_path": "archive/scanner/VRScanner-compact-panels-v2/r6/scripts/CyberpunkVRPort_ScannerHud/vrport_scanner_hud.reds",
+          "original_sha256": "21AC0476D136429D153D2B28A850FA5427525E2AFAA06BF731B068F5F8240F1D",
+          "public_sha256": "21AC0476D136429D153D2B28A850FA5427525E2AFAA06BF731B068F5F8240F1D",
+          "original_bytes": 44665,
+          "public_bytes": 44665,
+          "redactions": []
+        },
+        {
+          "path": "VRScanner-compact-panels-v2-README.txt",
+          "public_path": "archive/scanner/VRScanner-compact-panels-v2/VRScanner-compact-panels-v2-README.txt",
+          "original_sha256": "2A1B6AD69CD874D0DB4CFBCD54ECA0E838841704FA004526C3224B55D978A2DA",
+          "public_sha256": "2A1B6AD69CD874D0DB4CFBCD54ECA0E838841704FA004526C3224B55D978A2DA",
+          "original_bytes": 655,
+          "public_bytes": 655,
+          "redactions": []
+        }
+      ]
+    },
+    {
+      "archive": "VRScanner-fixed-ray-test.zip",
+      "sha256": "2B436036809BE20E7789EFA6702BC215F540EA9235FC481588F97E5D91D2D11F",
+      "bytes": 10137,
+      "members": [
+        {
+          "path": "bin/x64/plugins/cyber_engine_tweaks/mods/VRInteractionPointer/init.lua",
+          "public_path": "archive/scanner/VRScanner-fixed-ray-test/bin/x64/plugins/cyber_engine_tweaks/mods/VRInteractionPointer/init.lua",
+          "original_sha256": "D5ED476363EA6F2A7F7C54B8BF1EE4727C8229D0688B0F7425B736B236A7EEE5",
+          "public_sha256": "D5ED476363EA6F2A7F7C54B8BF1EE4727C8229D0688B0F7425B736B236A7EEE5",
+          "original_bytes": 28341,
+          "public_bytes": 28341,
+          "redactions": []
+        },
+        {
+          "path": "r6/scripts/VRInteractionPointer/Settings.reds",
+          "public_path": "archive/scanner/VRScanner-fixed-ray-test/r6/scripts/VRInteractionPointer/Settings.reds",
+          "original_sha256": "E0D82F302E3E396301EB2EF2B06E9627D5B1CE90C7C4C1D80936A5B99D911F5D",
+          "public_sha256": "E0D82F302E3E396301EB2EF2B06E9627D5B1CE90C7C4C1D80936A5B99D911F5D",
+          "original_bytes": 5153,
+          "public_bytes": 5153,
+          "redactions": []
+        },
+        {
+          "path": "VRScanner-FixedRay-README.txt",
+          "public_path": "archive/scanner/VRScanner-fixed-ray-test/VRScanner-FixedRay-README.txt",
+          "original_sha256": "E476830B9E9330F7C447ECA6A8A8CD51F81169B5CF24DF794B2A9981DBA9DB60",
+          "public_sha256": "E476830B9E9330F7C447ECA6A8A8CD51F81169B5CF24DF794B2A9981DBA9DB60",
+          "original_bytes": 705,
+          "public_bytes": 705,
+          "redactions": []
+        }
+      ]
+    },
+    {
+      "archive": "VRScanner-HUD-Inventory.zip",
+      "sha256": "DC14A8EF46E54E2B829E28DE34C664F1DA3C174D46995A0D3D64E98822AA6974",
+      "bytes": 2280,
+      "members": [
+        {
+          "path": "bin/x64/plugins/cyber_engine_tweaks/mods/VRScannerHudInventory/init.lua",
+          "public_path": "archive/scanner/VRScanner-HUD-Inventory/bin/x64/plugins/cyber_engine_tweaks/mods/VRScannerHudInventory/init.lua",
+          "original_sha256": "578D2F97EFF5ACA11C631B64E0E6BB1B9794B28A53458EEA7F55BFE76B3B6635",
+          "public_sha256": "578D2F97EFF5ACA11C631B64E0E6BB1B9794B28A53458EEA7F55BFE76B3B6635",
+          "original_bytes": 4370,
+          "public_bytes": 4370,
+          "redactions": []
+        },
+        {
+          "path": "VRScanner-HUD-Inventory-README.txt",
+          "public_path": "archive/scanner/VRScanner-HUD-Inventory/VRScanner-HUD-Inventory-README.txt",
+          "original_sha256": "F52375EE8A8EFEB10B71D61683B014E6A0EAAA199BF575A0287FF4D09BE87B75",
+          "public_sha256": "F52375EE8A8EFEB10B71D61683B014E6A0EAAA199BF575A0287FF4D09BE87B75",
+          "original_bytes": 479,
+          "public_bytes": 479,
+          "redactions": []
+        }
+      ]
+    },
+    {
+      "archive": "VRScanner-layout-alignment.zip",
+      "sha256": "6E319EA07C3B8D1F9D1096137B33A4FA3413232EA172F5CB5EDB23557E625473",
+      "bytes": 10021,
+      "members": [
+        {
+          "path": "bin/x64/plugins/cyber_engine_tweaks/mods/VRInteractionPointer/init.lua",
+          "public_path": "archive/scanner/VRScanner-layout-alignment/bin/x64/plugins/cyber_engine_tweaks/mods/VRInteractionPointer/init.lua",
+          "original_sha256": "95402B0CCB250C8339DA0C901F49BF28F22C13A9B62828DAF06F7CF06B6856FA",
+          "public_sha256": "95402B0CCB250C8339DA0C901F49BF28F22C13A9B62828DAF06F7CF06B6856FA",
+          "original_bytes": 31209,
+          "public_bytes": 31209,
+          "redactions": []
+        },
+        {
+          "path": "VRScanner-LayoutAlignment-README.txt",
+          "public_path": "archive/scanner/VRScanner-layout-alignment/VRScanner-LayoutAlignment-README.txt",
+          "original_sha256": "22835350490AFD352173C76DD65E8868F38312B54C02E9F1685F5B719C4FB4BE",
+          "public_sha256": "22835350490AFD352173C76DD65E8868F38312B54C02E9F1685F5B719C4FB4BE",
+          "original_bytes": 665,
+          "public_bytes": 665,
+          "redactions": []
+        }
+      ]
+    },
+    {
+      "archive": "VRScanner-native-compact-layout.zip",
+      "sha256": "4A1787C57FB26E6CA062B65938AAD64A35EC91FC1056E408B59D83EEA6211600",
+      "bytes": 3168,
+      "members": [
+        {
+          "path": "scanner-layout.patch",
+          "public_path": "archive/scanner/VRScanner-native-compact-layout/scanner-layout.patch",
+          "original_sha256": "07A615AC6F418F584595BDE2168DB2C8C11C36CEC261C509F2D9E1B3172E947F",
+          "public_sha256": "07A615AC6F418F584595BDE2168DB2C8C11C36CEC261C509F2D9E1B3172E947F",
+          "original_bytes": 6527,
+          "public_bytes": 6527,
+          "redactions": []
+        },
+        {
+          "path": "README.txt",
+          "public_path": "archive/scanner/VRScanner-native-compact-layout/README.txt",
+          "original_sha256": "91058A848ADA88405354AFC932E4663B4CFBA57D38556C0D4BA39B3A7AD03405",
+          "public_sha256": "91058A848ADA88405354AFC932E4663B4CFBA57D38556C0D4BA39B3A7AD03405",
+          "original_bytes": 911,
+          "public_bytes": 911,
+          "redactions": []
+        }
+      ]
+    },
+    {
+      "archive": "VRScanner-native-lookat.zip",
+      "sha256": "7E72D357CAA3934B2B3F5E0A834C6A2AB2A481CA641B77577C4B86C79A5F794D",
+      "bytes": 1846,
+      "members": [
+        {
+          "path": "scanner-lookat.patch",
+          "public_path": "archive/scanner/VRScanner-native-lookat/scanner-lookat.patch",
+          "original_sha256": "638F07072785509E06ECC95E7F370477C39D85739A232B6BDE993AB2E5702516",
+          "public_sha256": "638F07072785509E06ECC95E7F370477C39D85739A232B6BDE993AB2E5702516",
+          "original_bytes": 2620,
+          "public_bytes": 2620,
+          "redactions": []
+        },
+        {
+          "path": "README.txt",
+          "public_path": "archive/scanner/VRScanner-native-lookat/README.txt",
+          "original_sha256": "7544871F6BDE220985D4068C71F3E3CE89D507673A4FBA56A0BDF6D309D38D31",
+          "public_sha256": "7544871F6BDE220985D4068C71F3E3CE89D507673A4FBA56A0BDF6D309D38D31",
+          "original_bytes": 918,
+          "public_bytes": 918,
+          "redactions": []
+        }
+      ]
+    },
+    {
+      "archive": "VRScanner-native-source-patch.zip",
+      "sha256": "C9D3682619DD2749989FD7342A11F1D143017E7160799966DF3120D973DCB0EC",
+      "bytes": 8379,
+      "members": [
+        {
+          "path": "scanner-native.patch",
+          "public_path": "archive/scanner/VRScanner-native-source-patch/scanner-native.patch",
+          "original_sha256": "4D5806551AA0CE23A59427BCF3F30D1A0F63DCFA3723F8D0A92F0750C9C9C71D",
+          "public_sha256": "4D5806551AA0CE23A59427BCF3F30D1A0F63DCFA3723F8D0A92F0750C9C9C71D",
+          "original_bytes": 4714,
+          "public_bytes": 4714,
+          "redactions": []
+        },
+        {
+          "path": "README.txt",
+          "public_path": "archive/scanner/VRScanner-native-source-patch/README.txt",
+          "original_sha256": "7570F639BB1A9EA3E4F5D6C032C5D61DAEE7D6979F2BA25C420106024135E9A1",
+          "public_sha256": "7570F639BB1A9EA3E4F5D6C032C5D61DAEE7D6979F2BA25C420106024135E9A1",
+          "original_bytes": 556,
+          "public_bytes": 556,
+          "redactions": []
+        },
+        {
+          "path": "game-files/bin/x64/plugins/cyber_engine_tweaks/mods/VRInteractionPointer/init.lua",
+          "public_path": "archive/scanner/VRScanner-native-source-patch/game-files/bin/x64/plugins/cyber_engine_tweaks/mods/VRInteractionPointer/init.lua",
+          "original_sha256": "2A1A3DD02671F9A73DBB6A3F696EFB9960417DF0FAB68BD33A6F4E5A309FE8F8",
+          "public_sha256": "2A1A3DD02671F9A73DBB6A3F696EFB9960417DF0FAB68BD33A6F4E5A309FE8F8",
+          "original_bytes": 16236,
+          "public_bytes": 16236,
+          "redactions": []
+        },
+        {
+          "path": "game-files/r6/scripts/VRInteractionPointer/Settings.reds",
+          "public_path": "archive/scanner/VRScanner-native-source-patch/game-files/r6/scripts/VRInteractionPointer/Settings.reds",
+          "original_sha256": "6E57E4306DC82A3034E6313A2B514FABA8ECA3E2927202EFF8E8DB47C412CB25",
+          "public_sha256": "6E57E4306DC82A3034E6313A2B514FABA8ECA3E2927202EFF8E8DB47C412CB25",
+          "original_bytes": 4218,
+          "public_bytes": 4218,
+          "redactions": []
+        }
+      ]
+    },
+    {
+      "archive": "VRScanner-native-trace.zip",
+      "sha256": "4833D8B1A63BAF84F3C8138214547FCDCA3A4EE8C9FCD9E42919D6C0930E292B",
+      "bytes": 8820,
+      "members": [
+        {
+          "path": "scanner-trace.patch",
+          "public_path": "archive/scanner/VRScanner-native-trace/scanner-trace.patch",
+          "original_sha256": "C013377F1B5FA302EC9FB36203C894ABB326983ABA74E544F543612004AA0D6D",
+          "public_sha256": "C013377F1B5FA302EC9FB36203C894ABB326983ABA74E544F543612004AA0D6D",
+          "original_bytes": 4625,
+          "public_bytes": 4625,
+          "redactions": []
+        },
+        {
+          "path": "game-files/bin/x64/plugins/cyber_engine_tweaks/mods/VRInteractionPointer/init.lua",
+          "public_path": "archive/scanner/VRScanner-native-trace/game-files/bin/x64/plugins/cyber_engine_tweaks/mods/VRInteractionPointer/init.lua",
+          "original_sha256": "C63A83C7A20663664FF0CBAC30F61DC4DCB7AF820551BAD5CAAE42460E42F5C7",
+          "public_sha256": "C63A83C7A20663664FF0CBAC30F61DC4DCB7AF820551BAD5CAAE42460E42F5C7",
+          "original_bytes": 18305,
+          "public_bytes": 18305,
+          "redactions": []
+        },
+        {
+          "path": "game-files/r6/scripts/VRInteractionPointer/Settings.reds",
+          "public_path": "archive/scanner/VRScanner-native-trace/game-files/r6/scripts/VRInteractionPointer/Settings.reds",
+          "original_sha256": "C2FC64052D9E3B053953788CFA2A9AF5D9502086B9E0F9C754A9C4FF20F1B25C",
+          "public_sha256": "C2FC64052D9E3B053953788CFA2A9AF5D9502086B9E0F9C754A9C4FF20F1B25C",
+          "original_bytes": 4409,
+          "public_bytes": 4409,
+          "redactions": []
+        },
+        {
+          "path": "README.txt",
+          "public_path": "archive/scanner/VRScanner-native-trace/README.txt",
+          "original_sha256": "6B477B275CDEA1B459D9F8CC7F877F00FFD2A6442C4DB2CD5DE8A463A629A4F2",
+          "public_sha256": "6B477B275CDEA1B459D9F8CC7F877F00FFD2A6442C4DB2CD5DE8A463A629A4F2",
+          "original_bytes": 468,
+          "public_bytes": 468,
+          "redactions": []
+        }
+      ]
+    },
+    {
+      "archive": "VRScanner-quickhack-description-layout.zip",
+      "sha256": "166EE47C6B8BBB968C040FCD78FFEAD4D05C233A98DF809622109A4372A8CED6",
+      "bytes": 13338,
+      "members": [
+        {
+          "path": "r6/scripts/CyberpunkVRPort_ScannerHud/vrport_scanner_hud.reds",
+          "public_path": "archive/scanner/VRScanner-quickhack-description-layout/r6/scripts/CyberpunkVRPort_ScannerHud/vrport_scanner_hud.reds",
+          "original_sha256": "B1015E192F622E7EA97B9EE586F55D56C9584D9A34C1F66B1C40D8D98D02E725",
+          "public_sha256": "B1015E192F622E7EA97B9EE586F55D56C9584D9A34C1F66B1C40D8D98D02E725",
+          "original_bytes": 43697,
+          "public_bytes": 43697,
+          "redactions": []
+        },
+        {
+          "path": "VRScanner-quickhack-layout-README.txt",
+          "public_path": "archive/scanner/VRScanner-quickhack-description-layout/VRScanner-quickhack-layout-README.txt",
+          "original_sha256": "6DC857DB1D64D95D3AB6F5AA7AE9A2681876E41716E8A9EA1245F907085DCA4B",
+          "public_sha256": "6DC857DB1D64D95D3AB6F5AA7AE9A2681876E41716E8A9EA1245F907085DCA4B",
+          "original_bytes": 491,
+          "public_bytes": 491,
+          "redactions": []
+        }
+      ]
+    },
+    {
+      "archive": "VRScanner-restored-visual-projection.zip",
+      "sha256": "4B94CF5BE5871D48B1A2D1DC28213F9055CEAAB0036A505591B0A853BFBA4330",
+      "bytes": 9388,
+      "members": [
+        {
+          "path": "bin/x64/plugins/cyber_engine_tweaks/mods/VRInteractionPointer/init.lua",
+          "public_path": "archive/scanner/VRScanner-restored-visual-projection/bin/x64/plugins/cyber_engine_tweaks/mods/VRInteractionPointer/init.lua",
+          "original_sha256": "B3AB9180E2334D4CEF23C24DFD3F788E05A385E0DE070E01D321C1E694331769",
+          "public_sha256": "B3AB9180E2334D4CEF23C24DFD3F788E05A385E0DE070E01D321C1E694331769",
+          "original_bytes": 28243,
+          "public_bytes": 28243,
+          "redactions": []
+        },
+        {
+          "path": "VRScanner-Restored-Visual-README.txt",
+          "public_path": "archive/scanner/VRScanner-restored-visual-projection/VRScanner-Restored-Visual-README.txt",
+          "original_sha256": "4661C0CCC6BD9D3C5E67954262643F69465C21F14FF21AA04768163D7E4F5DB1",
+          "public_sha256": "4661C0CCC6BD9D3C5E67954262643F69465C21F14FF21AA04768163D7E4F5DB1",
+          "original_bytes": 1038,
+          "public_bytes": 1038,
+          "redactions": []
+        }
+      ]
+    },
+    {
+      "archive": "VRScanner-selection-probe.zip",
+      "sha256": "258BACD7E81F16ED1CCDDFADAEE6949DE17CED1A93F4C7D18DA540BC5E2E8828",
+      "bytes": 1771,
+      "members": [
+        {
+          "path": "bin/x64/plugins/cyber_engine_tweaks/mods/VRScannerSelectionProbe/init.lua",
+          "public_path": "archive/scanner/VRScanner-selection-probe/bin/x64/plugins/cyber_engine_tweaks/mods/VRScannerSelectionProbe/init.lua",
+          "original_sha256": "2631FFE96079A65E8FF5671B96069705E0D295893730AD6F208B6C4D6674A73F",
+          "public_sha256": "2631FFE96079A65E8FF5671B96069705E0D295893730AD6F208B6C4D6674A73F",
+          "original_bytes": 3007,
+          "public_bytes": 3007,
+          "redactions": []
+        },
+        {
+          "path": "VRScannerSelectionProbe-README.txt",
+          "public_path": "archive/scanner/VRScanner-selection-probe/VRScannerSelectionProbe-README.txt",
+          "original_sha256": "65B5C4ECF31FBFD9B4EF4E71509D6AC9428EB0386B9955827074F331E6E59400",
+          "public_sha256": "65B5C4ECF31FBFD9B4EF4E71509D6AC9428EB0386B9955827074F331E6E59400",
+          "original_bytes": 546,
+          "public_bytes": 546,
+          "redactions": []
+        }
+      ]
+    },
+    {
+      "archive": "VRScanner-unified-HUD.zip",
+      "sha256": "A8D0645A71219EFFB79456A7BEB3CFBA061F0CAF9F1C660DE288BC4F2B6063F0",
+      "bytes": 9107,
+      "members": [
+        {
+          "path": "bin/x64/plugins/cyber_engine_tweaks/mods/VRInteractionPointer/init.lua",
+          "public_path": "archive/scanner/VRScanner-unified-HUD/bin/x64/plugins/cyber_engine_tweaks/mods/VRInteractionPointer/init.lua",
+          "original_sha256": "0EAEDE45C8D4843483312344FA083B8131C780A22F246A18D61381F679C862CB",
+          "public_sha256": "0EAEDE45C8D4843483312344FA083B8131C780A22F246A18D61381F679C862CB",
+          "original_bytes": 27171,
+          "public_bytes": 27171,
+          "redactions": []
+        },
+        {
+          "path": "VRScanner-UnifiedHUD-README.txt",
+          "public_path": "archive/scanner/VRScanner-unified-HUD/VRScanner-UnifiedHUD-README.txt",
+          "original_sha256": "9FDC7833C9BB7D1E9A23A18B3F878FDB2FE6498F3D7D4EE530001F3216AE1B96",
+          "public_sha256": "9FDC7833C9BB7D1E9A23A18B3F878FDB2FE6498F3D7D4EE530001F3216AE1B96",
+          "original_bytes": 1037,
+          "public_bytes": 1037,
+          "redactions": []
+        }
+      ]
+    },
+    {
+      "archive": "VRScanner-world-stable-aim.zip",
+      "sha256": "E1CC87A4FEDA44D49CBAABF916F8D52CE22465E042FFCA240205769A1A023594",
+      "bytes": 10772,
+      "members": [
+        {
+          "path": "bin/x64/plugins/cyber_engine_tweaks/mods/VRInteractionPointer/init.lua",
+          "public_path": "archive/scanner/VRScanner-world-stable-aim/bin/x64/plugins/cyber_engine_tweaks/mods/VRInteractionPointer/init.lua",
+          "original_sha256": "4B7F70293F071B2B5C6C4B77F4EBDA0700BCB3B8A45A39820BF550C54F4EEC2B",
+          "public_sha256": "4B7F70293F071B2B5C6C4B77F4EBDA0700BCB3B8A45A39820BF550C54F4EEC2B",
+          "original_bytes": 28532,
+          "public_bytes": 28532,
+          "redactions": []
+        },
+        {
+          "path": "r6/scripts/VRInteractionPointer/Settings.reds",
+          "public_path": "archive/scanner/VRScanner-world-stable-aim/r6/scripts/VRInteractionPointer/Settings.reds",
+          "original_sha256": "51A82B82667027A6BAEAE7BC00EEDA2EA25E019E8E70DE4FEDC064E952E631CD",
+          "public_sha256": "51A82B82667027A6BAEAE7BC00EEDA2EA25E019E8E70DE4FEDC064E952E631CD",
+          "original_bytes": 5346,
+          "public_bytes": 5346,
+          "redactions": []
+        },
+        {
+          "path": "VRScanner-WorldStable-README.txt",
+          "public_path": "archive/scanner/VRScanner-world-stable-aim/VRScanner-WorldStable-README.txt",
+          "original_sha256": "6BD247C6230FFF2BC919F3DA0E5BB434593157500D477D454C5D02F9B3894E27",
+          "public_sha256": "6BD247C6230FFF2BC919F3DA0E5BB434593157500D477D454C5D02F9B3894E27",
+          "original_bytes": 1596,
+          "public_bytes": 1596,
+          "redactions": []
+        }
+      ]
+    }
+  ],
+  "missing": [
+    "VRScanner-029-CET-only.zip",
+    "VRScanner-029-desktop-settings.zip",
+    "VRScanner-029-migration-candidate.zip"
+  ],
+  "archive_count": 36,
+  "member_count": 93,
+  "original_uncompressed_bytes": 879289
+}

@@ -1,0 +1,469 @@
+diff --git a/rust/crates/cvr-ffi/src/mechanics/scanner_hud.rs b/rust/crates/cvr-ffi/src/mechanics/scanner_hud.rs
+index 1029e9f..7642f97 100644
+--- a/rust/crates/cvr-ffi/src/mechanics/scanner_hud.rs
++++ b/rust/crates/cvr-ffi/src/mechanics/scanner_hud.rs
+@@ -44,15 +44,6 @@ struct Scan {
+     roots: [Option<WeakHandle>; PIECES],
+     // Target-name sibling of the memory panel; moved by the same additional offset.
+     memory_mate: Option<WeakHandle>,
+-    // Weak details controller for the current scanner object type.
+-    details_controller: Option<WeakHandle>,
+-    // Frozen device-only widget corrections for the current anchored selection.
+-    framing_token: Option<u64>,
+-    framing_entity: u64,
+-    framing_wait: f64,
+-    framing_attempts: u8,
+-    framing_requests: crate::vehicle_parts::ScannerMeshRequests,
+-    framing_offsets: [[f64; 2]; PIECES],
+     /// The quickhack panel: the editor's input listener.
+     panel: Option<WeakHandle>,
+     editing: bool,
+@@ -105,135 +96,6 @@ fn slot(idx: usize, comp: i32) -> f64 {
+     super::belt::native::<f32>("VRScannerSlotGet", &[Value::Int32(idx as i32), Value::Int32(comp)]).map_or(0.0, f64::from)
+ }
+ 
+-// First adaptive trial: projected rigid mesh boxes around the *existing* slot.
+-// The unit conversion and baseline clearances are empirical for the compact
+-// scanner layout (the textures/capture transforms differ). No pose changes.
+-const FRAMING_UNITS: f64 = 3000.0;
+-const FRAMING_ATTEMPTS: u8 = 6;
+-fn device_framing(ctrl: &Handle, requests: &mut crate::vehicle_parts::ScannerMeshRequests) -> Result<([[f64; 2]; PIECES], [f64; 4], usize), &'static str> {
+-    use super::view::{cross, norm};
+-    let selected = rt::field(ctrl, "m_scannedObject").ok_or("selected object unavailable")?.handle();
+-    if selected.is_null() || !super::menu_rt::is_a(&selected, "Device") { return Err("not a device"); }
+-    let slots = rt::obj(&selected, "FindComponentByName", &[A::Name(name_hash("UI_Slots"))]);
+-    let anchor = crate::blade_natives::slot_frame(slots.instance, name_hash("UI_Interaction")).ok_or("scanner slot unavailable")?.position();
+-    let corners = crate::vehicle_parts::scanner_mesh_corners(&selected, anchor, requests)?;
+-    // Use the same world-transform camera helper as reach and HUD clearance.
+-    let eye = match super::view::camera() {
+-        Ok(Some((position, _))) if position.iter().all(|v| v.is_finite()) => position,
+-        Ok(_) => return Err("camera unavailable"),
+-        Err(error) => {
+-            log!("[scanner-framing] camera helper failed: {}\n", error);
+-            return Err("camera unavailable");
+-        }
+-    };
+-    let forward = norm([0,1,2].map(|k| anchor[k] as f64 - eye[k])).ok_or("invalid anchor direction")?;
+-    let right = norm(cross(forward, [0.0,0.0,1.0])).ok_or("vertical anchor")?;
+-    let up = norm(cross(right, forward)).ok_or("invalid projection basis")?;
+-    let dot = |a: [f64; 3], b: [f64; 3]| (0..3).map(|k| a[k]*b[k]).sum::<f64>();
+-    let mut edges = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
+-    for point in &corners {
+-        let ray = [0,1,2].map(|k| point[k] as f64 - eye[k]);
+-        let z = dot(ray, forward);
+-        if !z.is_finite() || z < 0.2 { return Err("mesh too near camera"); }
+-        let x = dot(ray, right) / z;
+-        let y = -dot(ray, up) / z;
+-        if !x.is_finite() || !y.is_finite() { return Err("invalid projection"); }
+-        edges[0] = edges[0].min(x); edges[1] = edges[1].min(y);
+-        edges[2] = edges[2].max(x); edges[3] = edges[3].max(y);
+-    }
+-    // Reject giant devices, tiny/degenerate boxes, and a slot far outside the
+-    // measured geometry. The NPC layout and unsupported devices stay original.
+-    let [l,t,r,b] = edges;
+-    if r-l < 0.003 || b-t < 0.003 || edges.iter().any(|v| !v.is_finite() || v.abs() > 0.5)
+-        || l > 0.06 || r < -0.06 || t > 0.06 || b < -0.06 { return Err("implausible projected bounds"); }
+-    Ok((framing_offsets(edges), edges, corners.len() / 8))
+-}
+-fn framing_offsets([l,t,r,b]: [f64; 4]) -> [[f64; 2]; PIECES] {
+-    let left = (-l * FRAMING_UNITS).max(0.0);
+-    let right = (r * FRAMING_UNITS).max(0.0);
+-    let top = (-t * FRAMING_UNITS).max(0.0);
+-    let bottom = (b * FRAMING_UNITS).max(0.0);
+-    let cx = ((l+r)*0.5*FRAMING_UNITS).clamp(-180.0,180.0);
+-    let cy = ((t+b)*0.5*FRAMING_UNITS).clamp(-180.0,180.0);
+-    let mut offsets = [[0.0;2]; PIECES];
+-    // Relative to the existing user-configured layout, not a new HUD preset.
+-    // Keep data near the right edge, shift hacks left, center the top and
+-    // bottom groups on the object, and move them away from its visible box.
+-    // Tighten the top and left clearance; lift the details panel toward
+-    // the object's vertical center. Its horizontal clearance is already small.
+-    offsets[1] = [((right-260.0).max(0.0)).min(350.0), (100.0+cy).clamp(-200.0,320.0)];
+-    offsets[4] = [cx, (250.0-top).clamp(-310.0,230.0)];
+-    offsets[5] = [-left.clamp(40.0,500.0), (80.0+cy).clamp(-120.0,280.0)];
+-    offsets[6] = [cx, (bottom+180.0).clamp(180.0,550.0)];
+-    offsets
+-}
+-// No device offsets until an entity-depth anchor is active. Freeze once per
+-// anchor; brief streaming failures can retry without chasing current gaze.
+-fn tick_framing(dt: f64) {
+-    let token = if super::braindance_hud::in_braindance() { None } else { cvr_render::hud_frame::scanner_layout_token() };
+-    let (changed, retired) = with(|s| {
+-        if s.framing_token == token { return (false, Vec::new()); }
+-        s.framing_token = token;
+-        s.framing_wait = 0.12;
+-        s.framing_attempts = 0;
+-        let changed = s.framing_offsets != [[0.0;2]; PIECES];
+-        s.framing_offsets = [[0.0;2]; PIECES];
+-        (changed, std::mem::take(&mut s.framing_requests))
+-    });
+-    // Giving back an engine resource can invoke engine code: outside SCAN's lock.
+-    drop(retired);
+-    if changed { apply_all(); }
+-    if token.is_none() { return; }
+-    let due = with(|s| {
+-        if s.framing_attempts >= FRAMING_ATTEMPTS { return None; }
+-        s.framing_wait -= dt.max(0.0);
+-        if s.framing_wait > 0.0 { return None; }
+-        s.framing_attempts += 1;
+-        s.framing_wait = 0.35;
+-        Some((s.framing_entity, s.framing_attempts, std::mem::take(&mut s.framing_requests)))
+-    });
+-    let Some((entity, attempt, mut requests)) = due else { return; };
+-    let ctrl = with(|s| lock(&s.details_controller));
+-    if ctrl.is_null() { return; }
+-    let selected = rt::field(&ctrl, "m_scannedObject").map(|v| v.handle()).unwrap_or_else(Handle::null);
+-    // Never apply geometry to a stale selection.
+-    if selected.is_null() || entity == 0 || super::menu_rt::id(&selected, "GetEntityID", &[]) != entity { return; }
+-    if !super::menu_rt::is_a(&selected, "Device") {
+-        with(|s| {
+-            if s.framing_entity == entity && s.framing_token == token {
+-                s.framing_attempts = FRAMING_ATTEMPTS;
+-            }
+-        });
+-        log!("[scanner-framing] entity={} token={:?} non-device; baseline layout retained\n", entity, token);
+-        return;
+-    }
+-    let result = device_framing(&ctrl, &mut requests);
+-    // A callback may have changed the selection during an engine call.
+-    if !with(|s| s.framing_token == token && s.framing_entity == entity)
+-        || cvr_render::hud_frame::scanner_layout_token() != token { return; }
+-    match result {
+-        Ok((offsets, edges, meshes)) => {
+-            with(|s| { s.framing_offsets = offsets; s.framing_attempts = FRAMING_ATTEMPTS; });
+-            log!("[scanner-framing] entity={} token={:?} meshes={} tangent_bounds={:?} offsets={:?}\n", entity, token, meshes, edges, offsets);
+-            apply_all();
+-            schedule_reapply();
+-        }
+-        Err(reason) => {
+-            let retry = (reason == "mesh resources pending" || reason == "camera unavailable") && attempt < FRAMING_ATTEMPTS;
+-            log!("[scanner-framing] entity={} token={:?} attempt={}/{} requests={} reason={} retry={}; baseline layout retained\n",
+-                entity, token, attempt, FRAMING_ATTEMPTS, requests.len(), reason, retry);
+-            if retry {
+-                // Move, rather than share, all outstanding strong references.
+-                let retired = with(|s| std::mem::replace(&mut s.framing_requests, requests));
+-                drop(retired);
+-            } else {
+-                with(|s| s.framing_attempts = FRAMING_ATTEMPTS);
+-            }
+-        }
+-    }
+-    // Any requests not moved into the next retry are dropped here.
+-
+-}
+ /// VRPortScannerApply: the slot's translation and scale (halved in a braindance) about the piece's middle.
+ fn apply(idx: usize, w: &Handle) {
+     if w.is_null() {
+@@ -255,8 +117,7 @@ fn apply(idx: usize, w: &Handle) {
+         (6, n) if n == name_hash("network_scan") => 1700.0,
+         _ => 0.0,
+     };
+-    let [dx,dy] = with(|s| s.framing_offsets[idx]);
+-    ink::v2(w, "SetTranslation", slot(idx, 0) + dx, base_y + slot(idx, 1) + dy);
++    ink::v2(w, "SetTranslation", slot(idx, 0), base_y + slot(idx, 1));
+     // a slot scale of 1 means "do not touch it": the quickhack panel is halved in its asset
+     if (scale - 1.0).abs() > 0.001 {
+         ink::v2(w, "SetScale", scale, scale);
+@@ -330,9 +191,6 @@ fn register_details(ctrl: &Handle) {
+     }
+     let panel = rt::obj(&r, "GetWidget", &[A::Name(name_hash("scanning"))]);
+     let owner = player_of(ctrl);
+-    if !owner.is_null() {
+-        with(|s| s.details_controller = Some(WeakHandle::from_handle(ctrl)));
+-    }
+     register(1, &owner, &panel);
+     static REPORTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+     if !owner.is_null() && !panel.is_null()
+@@ -699,22 +557,7 @@ fn panel_action(call: &mut Call) {
+ /// scannerDetailsGameController.OnScannedObjectChanged: the editor's key listened for only while scanning.
+ fn scanned_changed(call: &mut Call) {
+     let c = call.this();
+-    let entity = call.arg_u64(0);
+-    let scanning = entity != 0;
+-    // Clear the last device's correction before registering a different target.
+-    if !player_of(&c).is_null() {
+-        let (changed, retired) = with(|s| {
+-            if s.framing_entity == entity { return (false, Vec::new()); }
+-            s.framing_entity = entity;
+-            let changed = s.framing_offsets != [[0.0;2]; PIECES];
+-            s.framing_offsets = [[0.0;2]; PIECES];
+-            s.framing_attempts = 0;
+-            s.framing_wait = 0.35;
+-            (changed, std::mem::take(&mut s.framing_requests))
+-        });
+-        drop(retired);
+-        if changed { apply_all(); }
+-    }
++    let scanning = call.arg_u64(0) != 0;
+     register_details(&c);
+     let panel = with(|s| lock(&s.panel));
+     if scanning {
+@@ -734,19 +577,8 @@ fn scanned_changed(call: &mut Call) {
+     }
+ }
+ 
+-// Object-type notification is delayed independently of the entity notification.
+-// Reapply once the game has updated its type and again after the intro animation.
+-fn details_type_changed(call: &mut Call) {
+-    let ctrl = call.this();
+-    if player_of(&ctrl).is_null() {
+-        return;
+-    }
+-    register_details(&ctrl);
+-    schedule_reapply();
+-}
+-
+ /// The hooks, in reds_hooks' table.
+-pub(super) const HOOKS: [(&str, &str, crate::script_hooks::Kind, crate::script_hooks::HookFn); 13] = {
++pub(super) const HOOKS: [(&str, &str, crate::script_hooks::Kind, crate::script_hooks::HookFn); 12] = {
+     use crate::script_hooks::Kind::{After, Override};
+     [
+         ("scannerGameController", "OnInitialize", After, frame_root),
+@@ -761,13 +593,11 @@ pub(super) const HOOKS: [(&str, &str, crate::script_hooks::Kind, crate::script_h
+         ("scannerDetailsGameController", "OnQuickHackPanelOpened", After, reapply_later),
+         ("scannerDetailsGameController", "OnScannerTabChangeEvent", After, reapply_later),
+         ("scannerDetailsGameController", "OnScannedObjectChanged", After, scanned_changed),
+-        ("scannerDetailsGameController", "OnScannedObjectTypeChanged", After, details_type_changed),
+     ]
+ };
+ 
+ /// Every frame: the pending re-applies, and the self-test.
+ pub(super) fn tick(dt: f64) {
+-    tick_framing(dt);
+     let due = with(|s| {
+         if s.reapply.is_empty() {
+             return false;
+diff --git a/rust/crates/cvr-ffi/src/vehicle_parts.rs b/rust/crates/cvr-ffi/src/vehicle_parts.rs
+index 6d9576e..e1bca6c 100644
+--- a/rust/crates/cvr-ffi/src/vehicle_parts.rs
++++ b/rust/crates/cvr-ffi/src/vehicle_parts.rs
+@@ -100,71 +100,6 @@ fn bounds(path: u64) -> Option<Bounds> {
+     cache.push((path, b));
+     Some(b)
+ }
+-/// Scanner-only requests owned by one selected device, released at completion,
+-/// timeout or deselection. No synchronous resource waits.
+-pub(crate) type ScannerMeshRequests = Vec<(u64, TokenRef)>;
+-/// Reuse the vehicle component layout; request missing tokens and keep them
+-/// alive across retries. Never read an unloaded/non-CMesh resource or return
+-/// a partial assembly's bounds.
+-pub(crate) fn scanner_mesh_corners(entity: &Handle, anchor: [f32; 3], requests: &mut ScannerMeshRequests) -> Result<Vec<[f32; 3]>, &'static str> {
+-    let e = entity.instance;
+-    if !crate::engine::cvr_game_build_supported() || crate::engine::cvr_game_build_overridden() || !is_a(e, "entEntity") {
+-        return Err("unsupported build or entity class");
+-    }
+-    let all = components(e);
+-    if all.len() > 256 { return Err("too many components"); }
+-    let mut corners = Vec::new();
+-    let mut pending = false;
+-    let mut mesh_count = 0;
+-    for c in all {
+-        if !is_a(c, "entMeshComponent") || !unsafe { at::<bool>(c, COMPONENT_ENABLED) }
+-            || unsafe { at::<u64>(c, MESH_CHUNKS) } == 0 { continue; }
+-        let path = unsafe { at::<u64>(c, MESH_PATH) };
+-        if path == 0 { continue; }
+-        mesh_count += 1;
+-        if mesh_count > 32 { return Err("too many meshes"); }
+-        let index = if let Some(i) = requests.iter().position(|(p, _)| *p == path) {
+-            i
+-        } else {
+-            if requests.len() >= 32 { return Err("too many mesh requests"); }
+-            let mut token = TokenRef::find(path);
+-            let found = !token.is_null();
+-            if !found { token = TokenRef::load_async(path); }
+-            cvr_host::log!("[scanner-framing] mesh path={:016x} found={} requested={} null={} loaded={} failed={}\n",
+-                path, found, !found, token.is_null(), token.loaded(), token.failed());
+-            if token.is_null() { return Err("mesh request returned no token"); }
+-            if token.path() != path { return Err("mesh token path mismatch"); }
+-            requests.push((path, token));
+-            requests.len() - 1
+-        };
+-        let token = &requests[index].1;
+-        if token.failed() {
+-            cvr_host::log!("[scanner-framing] mesh path={:016x} load failed\n", path);
+-            return Err("mesh resource load failed");
+-        }
+-        if !token.loaded() { pending = true; continue; }
+-        if !is_a(token.resource(), "CMesh") { return Err("resource is not CMesh"); }
+-        let (lo, hi) = unsafe { (at::<[f32; 4]>(token.resource(), CMESH_BOX), at::<[f32; 4]>(token.resource(), CMESH_BOX + 16)) };
+-        let (wt, scale) = unsafe { (crate::blade_natives::WorldTransform(at::<[u32; 8]>(c, PLACED_WORLD)), at::<[f32; 3]>(c, MESH_SCALE)) };
+-        let q = wt.orientation();
+-        let pos = wt.position();
+-        let n = q.iter().map(|x| x*x).sum::<f32>();
+-        if !n.is_finite() || (n - 1.0).abs() > 0.02 || (0..3).any(|k| !lo[k].is_finite() || !hi[k].is_finite()
+-            || hi[k] < lo[k] || !scale[k].is_finite() || scale[k].abs() < 0.0001 || scale[k].abs() > 20.0) {
+-            return Err("invalid mesh bounds or transform");
+-        }
+-        for mask in 0..8 {
+-            let local = [0,1,2].map(|k| (if mask & (1 << k) == 0 { lo[k] } else { hi[k] }) * scale[k]);
+-            let rotated = crate::blade_natives::qrot(&q, &local);
+-            let world = [0,1,2].map(|k| pos[k] + rotated[k]);
+-            let distance2 = (0..3).map(|k| (world[k] - anchor[k]).powi(2)).sum::<f32>();
+-            if !distance2.is_finite() || distance2 > 36.0 { return Err("mesh too far from scanner slot"); }
+-            corners.push(world);
+-        }
+-    }
+-    if pending { Err("mesh resources pending") } else if corners.is_empty() { Err("no enabled rigid mesh") } else { Ok(corners) }
+-}
+-
+ /// Distance: the point to the mesh's scaled bounds, in its own frame (a negative scale allowed; it only chooses).
+ fn distance(mesh: *const c_void, b: &Bounds, point: &[f32; 4]) -> f32 {
+     // SAFETY: the component's world transform and visual scale.
+diff --git a/rust/crates/cvr-render/src/hud_frame.rs b/rust/crates/cvr-render/src/hud_frame.rs
+index a8f6259..b514498 100644
+--- a/rust/crates/cvr-render/src/hud_frame.rs
++++ b/rust/crates/cvr-render/src/hud_frame.rs
+@@ -102,8 +102,6 @@ fn v(p: xr::Vector3f) -> Vec3 {
+ struct Shown {
+     panel: Panel,
+     canvas: Arc<CanvasFrame>,
+-    // Temporary visual diagnostic, only for an active scanner anchor.
+-    scanner_center_probe: bool,
+ }
+ /// One frame's HUD.
+ pub struct Plan {
+@@ -128,10 +126,8 @@ struct ScannerRequest {
+     origin: u64,
+     direction: Option<Vec3>,
+     depth: Option<f32>,
+-    probe_at: Option<std::time::Instant>,
+-    probe: Option<Vec3>,
+ }
+-static SCANNER_REQUEST: Mutex<ScannerRequest> = Mutex::new(ScannerRequest { token: 0, serial: 0, seen: None, origin: 0, direction: None, depth: None, probe_at: None, probe: None });
++static SCANNER_REQUEST: Mutex<ScannerRequest> = Mutex::new(ScannerRequest { token: 0, serial: 0, seen: None, origin: 0, direction: None, depth: None });
+ 
+ fn unit_direction(d: Vec3) -> Option<Vec3> {
+     let n = (d.x * d.x + d.y * d.y + d.z * d.z).sqrt();
+@@ -181,33 +177,16 @@ pub fn scanner_anchor_request_at(token: i32, view: Option<[f32; 4]>) -> bool {
+                     && depth.is_finite() && depth > 0.0).then(|| depth.clamp(0.75, 30.0))
+             })
+         } else { None };
+-        r.probe_at = None;
+-        r.probe = None;
+         r.origin = origin;
+     }
+-    // Observe the live world-reference ray without altering the frozen anchor.
+-    // At most four samples per second; the two threads' poses are not synchronized.
+-    if token != 0 && r.probe_at.is_none_or(|at| at.elapsed().as_millis() >= 250) {
+-        r.probe = view.and_then(|d| tracking_direction(d, origin));
+-        r.probe_at = Some(std::time::Instant::now());
+-    }
+     r.token = token;
+     r.seen = (token != 0).then(std::time::Instant::now);
+     true
+ }
+-// Read-only gate for device layout. Keep the anchor pose and renderer unchanged.
+-pub fn scanner_layout_token() -> Option<u64> {
++fn scanner_anchor_snapshot(origin: u64) -> Option<(u64, Option<Vec3>, Option<f32>)> {
+     let r = lock(&SCANNER_REQUEST);
+-    (r.token != 0 && r.origin == cvr_xr::tracking::origin_serial()
+-        && r.depth.is_some() && r.seen.is_some_and(|at| at.elapsed().as_millis() <= 250))
+-        .then_some(r.serial)
+-}
+-
+-fn scanner_anchor_snapshot(origin: u64) -> Option<(u64, Option<Vec3>, Option<f32>, Option<Vec3>)> {
+-    let mut r = lock(&SCANNER_REQUEST);
+     if r.token == 0 || r.origin != origin || !r.seen.is_some_and(|at| at.elapsed().as_millis() <= 250) { return None; }
+-    let probe = r.probe.take();
+-    Some((r.serial, r.direction, r.depth, probe))
++    Some((r.serial, r.direction, r.depth))
+ }
+ 
+ // Rotate the entire original canvas around the viewer to the acquired target
+@@ -311,7 +290,6 @@ fn plan(head: &xr::Posef, finished: bool) -> Plan {
+     // An empty, late or temporarily unmasked canvas is not a target release.
+     // Retain only the pose (never the old texture) until the request/origin changes.
+     if scanner_anchor.as_ref().is_some_and(|held| scanner_serial != Some(held.0) || origin != held.1) {
+-        cvr_host::log!("[scanner-anchor] pose cleared (request or origin changed)\n");
+         *scanner_anchor = None;
+     }
+     let mut main: Option<Panel> = None;
+@@ -342,30 +320,26 @@ fn plan(head: &xr::Posef, finished: bool) -> Plan {
+         }
+         let panel = placer.place(channel, &s, &frame, &place::Canvas { width, height, loot_visible: canvas.loot_visible });
+         let Some(mut panel) = panel.filter(Panel::drawable) else { continue };
+-        let mut scanner_center_probe = false;
+         // SURVEILLANCE is shared with cameras and sniper HUDs. Only ever anchor
+         // a nonempty, masked frame whose actual captured sprites are scanner-only.
+         if channel == place::SURVEILLANCE && canvas.scanner_only && !canvas.empty && canvas.masked {
+-            if let Some((serial, direction, depth, probe)) = scanner_request {
++            if let Some((serial, direction, depth)) = scanner_request {
+                 if scanner_anchor.is_none() {
+                     let anchored = match direction {
+                         Some(d) => scanner_target_panel(panel, frame.position, d),
+                         None => Some(panel), // legacy 1.4.1 request only
+                     };
+                     if let Some(anchored) = anchored {
+-                        cvr_host::log!("[scanner-anchor] pose acquired serial={serial} origin={origin} target_direction={direction:?} target_depth={depth:?}\n");
+                         let delta = Vec3 { x: anchored.position.x - frame.position.x, y: anchored.position.y - frame.position.y, z: anchored.position.z - frame.position.z };
+                         let near = (delta.x * delta.x + delta.y * delta.y + delta.z * delta.z).sqrt();
+                         // When depth is unavailable or implausible, preserve the previous anchor.
+                         let ratio = depth.filter(|d| d.is_finite() && *d > 0.05 && near.is_finite() && near > 0.05)
+                             .map_or(1.0, |d| (near / d).clamp(0.05, 2.0));
+-                        cvr_host::log!("[scanner-parallax] acquired serial={serial} head={:?} center={:?} near={near:.3} depth={depth:?} ratio={ratio:.4} size={}x{} infinity={}\n", frame.position, anchored.position, anchored.width, anchored.height, anchored.infinity);
+                         *scanner_anchor = Some((serial, origin, anchored, frame.position, ratio));
+                     }
+                 }
+                 if let Some(held) = scanner_anchor.as_ref() {
+                     panel = held.2;
+-                    scanner_center_probe = true;
+                     // P_near(H) = H + ratio * (P_far - H).
+                     // Equivalent to a distant plane for the centre eye, without
+                     // growing the submitted quad or changing binocular disparity.
+@@ -373,15 +347,6 @@ fn plan(head: &xr::Posef, finished: bool) -> Plan {
+                     panel.position.x += k * (frame.position.x - held.3.x);
+                     panel.position.y += k * (frame.position.y - held.3.y);
+                     panel.position.z += k * (frame.position.z - held.3.z);
+-                    if let Some(expected) = probe {
+-                        let delta = Vec3 { x: panel.position.x - frame.position.x, y: panel.position.y - frame.position.y, z: panel.position.z - frame.position.z };
+-                        if let Some(actual) = unit_direction(delta) {
+-                            let cos = (actual.x * expected.x + actual.y * expected.y + actual.z * expected.z).clamp(-1.0, 1.0);
+-                            let error = cos.acos().to_degrees();
+-                            let movement = Vec3 { x: frame.position.x - held.3.x, y: frame.position.y - held.3.y, z: frame.position.z - held.3.z };
+-                            cvr_host::log!("[scanner-parallax] sample serial={serial} head={:?} head_q={:?} movement={movement:?} center={:?} ratio={:.4} expected={expected:?} actual={actual:?} error_deg={error:.3} infinity={}\n", frame.position, frame.orientation, panel.position, held.4, panel.infinity);
+-                        }
+-                    }
+                 }
+             }
+         }
+@@ -393,7 +358,7 @@ fn plan(head: &xr::Posef, finished: bool) -> Plan {
+                 out.main = true;
+                 note_main(&out.head, &panel, placer, &canvas, &frame);
+             }
+-            out.shown.push(Shown { panel, canvas, scanner_center_probe });
++            out.shown.push(Shown { panel, canvas });
+         }
+     }
+     CyberpunkVR_VehicleMinimapProjected.store(projected_map, Relaxed);
+@@ -429,7 +394,7 @@ fn map_panel(out: &mut Plan, frame: &place::Frame, canvas: Arc<CanvasFrame>, mai
+     if !panel.drawable() || !canvas.masked {
+         return false;
+     }
+-    out.shown.push(Shown { panel, canvas, scanner_center_probe: false });
++    out.shown.push(Shown { panel, canvas });
+     projected
+ }
+ /// The main panel's read-out (CyberpunkVR_HudPoseDebug), with the runtime diagnostics on.
+@@ -539,22 +504,6 @@ fn draw(quads: &mut SpaceQuads, device: &ID3D12Device, list: &ID3D12GraphicsComm
+             1.0,
+             0.0,
+         );
+-        if shown.scanner_center_probe {
+-            // A cross at UV (0.5, 0.5), after the very same per-eye pose
+-            // correction as the canvas. No texture, layout or anchor changes.
+-            // Short bars, with a dark outline for contrast against bright scenes.
+-            let arm = panel.width.min(panel.height) * 0.022;
+-            let line = arm * 0.14;
+-            for (w, h, rgba) in [
+-                (arm, line * 2.0, [0.0, 0.0, 0.0, 1.0]),
+-                (line * 2.0, arm, [0.0, 0.0, 0.0, 1.0]),
+-                (arm * 0.9, line, [1.0, 0.0, 1.0, 1.0]),
+-                (line, arm * 0.9, [1.0, 0.0, 1.0, 1.0]),
+-            ] {
+-                let mark = SpaceQuad { width: w, height: h, ..quad };
+-                quads.solid(Some(device), Some(list), &target, &pose, &fov, &mark, &rgba);
+-            }
+-        }
+     }
+ }
+ fn note_site(site: i32) {

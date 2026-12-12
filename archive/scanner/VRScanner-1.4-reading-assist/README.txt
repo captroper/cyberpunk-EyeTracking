@@ -1,0 +1,7 @@
+VR Interaction Pointer 1.4 - Scanner reading assist
+Incremental on the current compiled eye-input + native compact layout source. Does not replace existing scanner hooks or INI layouts.
+1. Apply scanner-reading.patch to the source checkout, compile with the same xtask command.
+2. After successful compilation and closing the game, back up installed DLL, Lua, REDscript. Install new DLL and the two game-files.
+3. Mod Settings: eye tracking On, hidden gaze reticle, anchor scanner panels On, retention angle 18 degrees. Adjust angle 0-35; 0 disables retention. Anchor off independently. No menu eye tracking.
+Only gaze scanner mode is changed. Scanner canvas is anchored only if every captured sprite is scanner or scanner_details; the shared camera/sniper canvas is not anchored when mixed. Anchor pose is in XR tracking space at acquisition, not attached to an entity, with current stereo behavior preserved. Resets on target loss, scanner close, menu/guard, significant player/camera translation or recenter; native heartbeat expires at 250ms. The angle uses the last submitted real aim and a 120ms release dwell, no targeting smoothing. Within the angle it deliberately retains the previous target, including nearby objects; decrease angle to switch more easily. No exact UI hit testing yet.
+Lua syntax checked; standalone tests exercised acquisition, retention, angular release, re-acquisition, scanner close, camera translation, settings. Patch applies on staged relevant source. Windows build and runtime not tested.

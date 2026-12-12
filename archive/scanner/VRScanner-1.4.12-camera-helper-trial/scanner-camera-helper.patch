@@ -1,0 +1,38 @@
+diff --git a/rust/crates/cvr-ffi/src/mechanics/scanner_hud.rs b/rust/crates/cvr-ffi/src/mechanics/scanner_hud.rs
+index d63630a..209ed9f 100644
+--- a/rust/crates/cvr-ffi/src/mechanics/scanner_hud.rs
++++ b/rust/crates/cvr-ffi/src/mechanics/scanner_hud.rs
+@@ -111,14 +111,21 @@ fn slot(idx: usize, comp: i32) -> f64 {
+ const FRAMING_UNITS: f64 = 3000.0;
+ const FRAMING_ATTEMPTS: u8 = 6;
+ fn device_framing(ctrl: &Handle, requests: &mut crate::vehicle_parts::ScannerMeshRequests) -> Result<([[f64; 2]; PIECES], [f64; 4], usize), &'static str> {
+-    use super::view::{cross, norm, v3};
++    use super::view::{cross, norm};
+     let selected = rt::field(ctrl, "m_scannedObject").ok_or("selected object unavailable")?.handle();
+     if selected.is_null() || !super::menu_rt::is_a(&selected, "Device") { return Err("not a device"); }
+     let slots = rt::obj(&selected, "FindComponentByName", &[A::Name(name_hash("UI_Slots"))]);
+     let anchor = crate::blade_natives::slot_frame(slots.instance, name_hash("UI_Interaction")).ok_or("scanner slot unavailable")?.position();
+     let corners = crate::vehicle_parts::scanner_mesh_corners(&selected, anchor, requests)?;
+-    let cam = super::game_system("GetCameraSystem");
+-    let eye = v3(super::belt::m::<[f32; 4]>(&cam, "GetActiveCameraPosition", &[]).map_err(|_| "camera unavailable")?);
++    // Use the same world-transform camera helper as reach and HUD clearance.
++    let eye = match super::view::camera() {
++        Ok(Some((position, _))) if position.iter().all(|v| v.is_finite()) => position,
++        Ok(_) => return Err("camera unavailable"),
++        Err(error) => {
++            log!("[scanner-framing] camera helper failed: {}\n", error);
++            return Err("camera unavailable");
++        }
++    };
+     let forward = norm([0,1,2].map(|k| anchor[k] as f64 - eye[k])).ok_or("invalid anchor direction")?;
+     let right = norm(cross(forward, [0.0,0.0,1.0])).ok_or("vertical anchor")?;
+     let up = norm(cross(right, forward)).ok_or("invalid projection basis")?;
+@@ -210,7 +217,7 @@ fn tick_framing(dt: f64) {
+             schedule_reapply();
+         }
+         Err(reason) => {
+-            let retry = reason == "mesh resources pending" && attempt < FRAMING_ATTEMPTS;
++            let retry = (reason == "mesh resources pending" || reason == "camera unavailable") && attempt < FRAMING_ATTEMPTS;
+             log!("[scanner-framing] entity={} token={:?} attempt={}/{} requests={} reason={} retry={}; baseline layout retained\n",
+                 entity, token, attempt, FRAMING_ATTEMPTS, requests.len(), reason, retry);
+             if retry {

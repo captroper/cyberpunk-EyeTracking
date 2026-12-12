@@ -1,0 +1,74 @@
+--- a/rust/crates/cvr-rig/src/vrik/reach.rs
++++ b/rust/crates/cvr-rig/src/vrik/reach.rs
+@@ -117,6 +117,28 @@
+         *out = aimed;
+     }
+ }
++// Independent, expiring scanner request: never changes ordinary reach state.
++static SCANNER_AIM: Mutex<Option<([f32; 3], u64)>> = Mutex::new(None);
++pub fn scanner_aim_point() -> Option<[f32; 3]> {
++    let guard = SCANNER_AIM.lock().ok()?;
++    let (point, stamp) = (*guard)?;
++    (tick().wrapping_sub(stamp) <= STALE_MS).then_some(point)
++}
++#[no_mangle]
++pub unsafe extern "C" fn VRScannerAim(_this: *mut core::ffi::c_void, frame: *mut StackFrame, out: *mut bool, _unused: i64) {
++    let mut point = Vector4::default();
++    if let Some(frame) = frame.as_mut() {
++        frame.get_parameter(&mut point);
++        frame.finish_params();
++    }
++    let valid = point.w >= 0.5 && [point.x, point.y, point.z].iter().all(|v| v.is_finite());
++    let mut accepted = false;
++    if let Ok(mut guard) = SCANNER_AIM.lock() {
++        *guard = if valid { Some(([point.x, point.y, point.z], tick())) } else { None };
++        accepted = valid;
++    }
++    if !out.is_null() { *out = accepted; }
++}
+ /// VRReachUse(seconds: Float) -> Bool (the press, 0.05..2 s; 0 or less releases it).
+ #[no_mangle]
+ pub unsafe extern "C" fn VRReachUse(_this: *mut core::ffi::c_void, frame: *mut StackFrame, out: *mut bool, _unused: i64) {
+--- a/rust/crates/cvr-ffi/src/natives.rs
++++ b/rust/crates/cvr-ffi/src/natives.rs
+@@ -167,6 +167,7 @@
+     fn VRLobbyIntro(context: *mut c_void, frame: *mut StackFrame, out: *mut c_void, a4: i64);
+     fn VRIntroTakeBootNotice(context: *mut c_void, frame: *mut StackFrame, out: *mut c_void, a4: i64);
+     fn VRIntroHum(context: *mut c_void, frame: *mut StackFrame, out: *mut c_void, a4: i64);
++    fn VRScannerAim(context: *mut c_void, frame: *mut StackFrame, out: *mut c_void, a4: i64);
+     fn VRReachAim(context: *mut c_void, frame: *mut StackFrame, out: *mut c_void, a4: i64);
+     fn VRReachUse(context: *mut c_void, frame: *mut StackFrame, out: *mut c_void, a4: i64);
+     fn VRHandHolds(context: *mut c_void, frame: *mut StackFrame, out: *mut c_void, a4: i64);
+@@ -682,6 +683,7 @@
+     now(c"VRLobbyIntro", VRLobbyIntro, Some(c"Bool"), &[p(c"handle:entIComponent", c"component"), p(c"Float", c"distance"), p(c"Float", c"height"), p(c"Float", c"opacity"), p(c"Float", c"blackPoint")]),
+     now(c"VRIntroTakeBootNotice", VRIntroTakeBootNotice, Some(c"Bool"), &[p(c"Float", c"fade")]),
+     now(c"VRIntroHum", VRIntroHum, None, &[p(c"Bool", c"on"), p(c"Float", c"volume")]),
++    now(c"VRScannerAim", VRScannerAim, Some(c"Bool"), &[p(c"Vector4", c"point")]),
+     now(c"VRReachAim", VRReachAim, Some(c"Bool"), &[p(c"Vector4", c"point")]),
+     now(c"VRReachUse", VRReachUse, Some(c"Bool"), &[p(c"Float", c"seconds")]),
+     now(c"VRHandHolds", VRHandHolds, Some(c"Bool"), &[p(c"Int32", c"side")]),
+--- a/rust/crates/cvr-rig/src/vrik/weapon_aim.rs
++++ b/rust/crates/cvr-rig/src/vrik/weapon_aim.rs
+@@ -204,7 +204,21 @@
+                     let mut smart_state = 0;
+                     let smart_at = super::provider::SMART_WEAPON_STAMP_MS.load(Ordering::Relaxed);
+                     let now = windows_sys::Win32::System::SystemInformation::GetTickCount64();
+-                    if CyberpunkVR_SmartLockBarrel.load(Ordering::Relaxed) != 0 && smart_at != 0 && now.wrapping_sub(smart_at) < 250 {
++                    // Scanner requests take precedence only while renewed by the scanner Lua client.
++                    let scan_point = if !cvr_cpp_remote_cam_on() && !cvr_cpp_device_cam_active() {
++                        super::reach::scanner_aim_point()
++                    } else { None };
++                    if let Some(point) = scan_point {
++                        if targeting_owned(rcx, player, entity) {
++                            let pose: [f32; 8] = rd(rcx + TARGETING_CAMERA_TRANSFORM);
++                            let delta = [point[0]-pose[0], point[1]-pose[1], point[2]-pose[2]];
++                            let n = sqrt(delta[0]*delta[0]+delta[1]*delta[1]+delta[2]*delta[2]);
++                            if n.is_finite() && n > 0.001 {
++                                let dir = [delta[0]/n, delta[1]/n, delta[2]/n];
++                                centered = aim_targeting_along(rcx, player, entity, &dir) == AIM_APPLIED;
++                            }
++                        }
++                    } else if CyberpunkVR_SmartLockBarrel.load(Ordering::Relaxed) != 0 && smart_at != 0 && now.wrapping_sub(smart_at) < 250 {
+                         let q = super::provider::muzzle_q();
+                         smart_state = 2;
+                         if q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3] > 0.5 {

@@ -1,0 +1,2 @@
+VRScanner 1.4.12 - final camera-helper trial
+Apply over 1.4.11 source only. Reuses existing view::camera() helper; bounded retry for unavailable camera. No changes to anchor, geometry formulas, widget sizes, settings, Lua, or diagnostic cross. Patch application and reversal checked against reconstructed 1.4.11. Windows compilation and runtime behavior not tested. If this does not produce satisfactory framing, restore Pre-CenterProbe DLL and reverse experimental patches in reverse order. Preserve xr_scanner_details=-650.0,350.0,1.000.

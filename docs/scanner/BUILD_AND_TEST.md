@@ -4,7 +4,13 @@
 Run scripts/scanner/Inventory.ps1 locally and review output before sharing. Inventory is not backup: retain local repositories, including uncommitted and ignored files, downloaded archives and game backups. No blanket git add, reset, clean, stash, force push or upstream merge until reviewed. Inspect git diff, staged diff, untracked paths, submodule status and submodule changes. A Git bundle alone does not preserve dirty/untracked files.
 
 ## Build
-Known historical environment: Windows, VS2022 Community, MSVC Rust 1.93.0, CMake, recursive submodules. A previous build used build/scanner-vs2022 and Release target cyberpunkvrport_stereo. Exact generator flags, toolchain invocation and artifact path must be recovered from the local build cache and scripts, not guessed. Upstream CONTRIBUTING.md describes upstream build/test entry points; verify against pinned revision. Record the upstream commit, local commit, submodule SHAs, compiler/CMake/Rust versions, flags, build log and SHA256 of package/DLL. Do not claim byte-identical reproduction unless tested.
+Known historical environment: Windows, VS2022 Community, MSVC Rust 1.93.0, CMake, recursive submodules. The original Finalize-Scanner.ps1 in the 1.4.7 cleanup package confirms this historical command, run from the repository's rust directory:
+
+```powershell
+cargo xtask build --config Release --plugin-only --build-dir 'build\scanner-vs2022' --vs-instance '<absolute VS2022 Community installation directory>'
+```
+
+The script locates the resulting DLL relative to the repository root at `build/scanner-vs2022/bin/red4ext/plugins/cyberpunkvrport/Release/cyberpunkvrport.dll`, and installs it at `cyberpunkvrport/cyberpunkvrport.dll` relative to the game root. The historical cleanup script is evidence, not a safe installer to rerun; it applies a non-idempotent rollback patch to the already modified 1.4.14 tree. Do not repeat it. This recovers the command and output path, not independent proof of reproducibility. Verify toolchain, build dependency state and package integration on an isolated checkout. Upstream CONTRIBUTING.md describes upstream build/test entry points; verify against pinned revision. Record the upstream commit, local commit, submodule SHAs, compiler/CMake/Rust versions, flags, build log and SHA256 of package/DLL. Do not claim byte-identical reproduction unless tested.
 
 ## Install
 Stage in a separate directory, inspect manifest, close game and back up exact files to be replaced. Confirm target game/port/mod framework versions; verify expected source and destination paths and hashes. Install matched DLL/Lua/Redscript components together. Preserve non-scanner config and user saves. Prefer a scoped merge of scanner settings. Verify resulting file hashes. Do not install historical test packages over working build.

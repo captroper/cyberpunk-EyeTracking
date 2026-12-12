@@ -1,6 +1,6 @@
 # Historical archive catalog — 2026-12-12
 
-Source: user-run ZIP central-directory listing, sorted by local last-write time. The 36 entries below are observed filenames and member summaries, not yet inspected source content. Phase names are editorial groupings, not verified ancestry. No archive has been uploaded to GitHub by this inventory.
+Source: user-run ZIP central-directory listing, sorted by local last-write time. The 36 entries below are observed filenames and member summaries, not yet inspected source content. Phase names are editorial groupings, not verified ancestry. The historical source members were subsequently published in the archive branch; see below.
 
 Lua refers to VRInteractionPointer/init.lua unless otherwise noted. Native patches may be incremental and must not be applied blindly. Preserve each archive separately with original relative paths and member bytes. Inspect original READMEs and patch contexts to establish dependencies; do not infer base commits from names.
 
@@ -81,6 +81,9 @@ The earlier inventory recorded hashes for VRScanner-029-CET-only.zip, VRScanner-
 5. Record the cleanup script and package relationship to the installed DLL and matching Lua/Redscript. Archive hashes alone do not establish reproducible builds.
 
 ## Inspection results
-All 36 ZIPs were opened from the uploaded review bundle: 93 UTF-8 text members, 879,289 uncompressed member bytes. Pattern scan found no apparent secrets, personal identifiers, logs, or embedded binaries; two cleanup scripts contain a local game installation path, which is replaced in the public copies with a placeholder. Original and public member SHA256 values are recorded in the prepared archive manifest. The 3 migration ZIPs are still absent. No archived script was executed. Source and third-party licensing has not been independently audited. Archive publication remains pending until the verified import is pushed.
+All 36 ZIPs were opened from the uploaded review bundle: 93 UTF-8 text members, 879,289 uncompressed member bytes. Pattern scan found no apparent secrets, personal identifiers, logs, or embedded binaries; two cleanup scripts contain a local game installation path, which is replaced in the public copies with a placeholder. Original and public member SHA256 values are recorded in the prepared archive manifest. The 3 migration ZIPs are still absent. No archived script was executed. Source and third-party licensing has not been independently audited. Archive publication confirmed at commit 3969381b86e0709d852ffb5b1c5077913bded902. The remote manifest lists 36 archives and 93 members.
 
 Confirmed by SHA256: cleanup init.lua exactly matches the installed Lua (F8591F69307FDB20DFBEDE1F33919F6F394B8EA80142CB17883AB4CE0254911E); 1.4 reading-assist Settings.reds exactly matches installed Redscript (4CE52A106B959DA9ACFC0B2C6B954D83BF03EDC3A29BBF45C8840A8275CA7406). The cleanup script checks its input Lua against the 1.4.7 parallax-trial member (7BEEDA66A4FF1AF16401D13566476B7C428BC17ACC46E6D81E4789A01421BBD5). This provides direct provenance for the scripts but not for the installed DLL.
+
+## Published archive
+[Browse reviewed historical source](https://github.com/captroper/cyberpunk-EyeTracking/tree/3969381b86e0709d852ffb5b1c5077913bded902/archive/scanner) · [Integrity manifest](https://github.com/captroper/cyberpunk-EyeTracking/blob/3969381b86e0709d852ffb5b1c5077913bded902/archive/scanner/manifest.json). Remote branch head and manifest counts verified. The three migration ZIPs remain missing.

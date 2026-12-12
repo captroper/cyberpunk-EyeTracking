@@ -16,7 +16,9 @@ See baseline.json. Cyberpunk 2.5 (reported build 3.0.5813403), upstream port 0.2
 - [x] Inventory saved ZIP filenames/hashes and two backup DLLs; capture post-test hashes and settings.
 - [x] Inventory member names for 36 historical scanner ZIPs. See [ARCHIVE_CATALOG.md](ARCHIVE_CATALOG.md).
 - [x] Inspect all 36 submitted ZIPs (93 text members), recover historical build command and matching script provenance; review for personal information.
-- [ ] Publish the prepared historical archive tree, locate the three missing migration packages and recover remaining native DLL variants.
+- [x] Publish 36 historical archives (93 members) on [archive/scanner-experiments](https://github.com/captroper/cyberpunk-EyeTracking/tree/3969381b86e0709d852ffb5b1c5077913bded902/archive/scanner); remote manifest counts verified.
+- [ ] Locate three missing migration packages and recover remaining native DLL variants.
+- [ ] Preserve the installed known-good DLL and matching scripts in a verified release or independent private backup, subject to redistribution review.
 - [x] Stage independent clones of enumerated changed/new source, review patches and publish recovered source. Full ignored files, build outputs and historical packages still require separate backup.
 - [x] Publish recovered source branches: [0.2.8.5](https://github.com/captroper/cyberpunk-EyeTracking/commit/29f68323fe9a2a825a1670dbbd8ae021797d59b3), [0.2.9](https://github.com/captroper/cyberpunk-EyeTracking/commit/229d291749f0700a6fa8cf2514950f899f307844). See [SOURCE_MAP.md](SOURCE_MAP.md).
 - [ ] Create pinned scanner/stable branch with actual recoverable native changes, matching Lua/Redscript, documented reproducible build, and verified installation package. Preserve experiment snapshots and migration separately.

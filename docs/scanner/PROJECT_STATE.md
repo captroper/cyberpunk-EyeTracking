@@ -28,3 +28,6 @@ See baseline.json. Cyberpunk 2.5 (reported build 3.0.5813403), upstream port 0.2
 
 ## Open engineering questions
 Exact source-to-installed-DLL relationship and packaging provenance remain unverified; original historical build invocation is recovered (BUILD_AND_TEST.md). Recovered native snapshots and post-restart settings are recorded in SOURCE_MAP.md and baseline.json. The old log contained a transient VRLobbyActive nil error; it has not been established as the root cause of any persistent targeting failure. Do not patch on that evidence alone.
+
+## Migration planning — 2026-12-18
+Core frameworks now have 2.51-compatible versions. See [MIGRATION_0.3.1.5.md](MIGRATION_0.3.1.5.md) for pinned target, dependency evidence, source comparison, isolated test stages and the right-bumper manual scanner lock backlog. This is a plan, not a change to the active baseline or a verified new release. FreeRunner/InkXL compatibility and the rebuilt baseline's runtime equivalence remain pending.

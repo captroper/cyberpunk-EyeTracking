@@ -1,6 +1,6 @@
 # Stage C — 0.3.1.5 scanner source candidate
 
-Status (2026-12-20): WINDOWS BUILD GATE PASSED (USER_REPORTED). Initial game launch and gaze targeting pass (USER_REPORTED); full regression and automatic retention verification remain pending. Stage B stock VR was USER_REPORTED working with FreeRunner/InkXL enabled.
+Status (2026-12-20): WINDOWS BUILD GATE PASSED (USER_REPORTED). Initial game launch and gaze targeting pass (USER_REPORTED); automatic retention also passes (USER_REPORTED); full regression remains pending. Stage B stock VR was USER_REPORTED working with FreeRunner/InkXL enabled.
 
 - Upstream pin: 6f55ff22e11f22ce450e43591b39360f1de39443 (game 2.51 / VR 0.3.1.5).
 - Build-only compatibility commit: cf0c1f8fa9dcb00cd9bb967e64f8b7c8e4c92d9b (optional CVR_CMAKE_GENERATOR; upstream VS2026 default unchanged).
@@ -41,3 +41,7 @@ Do not restore the entire old mod tree, install a different loader, or turn on o
 ## Stage D initial runtime observation — 2026-12-20
 
 USER_REPORTED: the game launches with the migrated three-file scanner candidate, eye targeting is working, and everything else looks good on initial observation. The user reported retention not working in connection with pressing the right bumper. The RB manual toggle is explicitly NOT implemented in this candidate; it was intentionally deferred. Do not interpret this observation as proof of a regression in the pre-existing automatic gaze-angle retention. Automatic reading retention and HUD anchor must be checked independently (stationary head, valid selected object, eye tracking on, retention angle nonzero, look slightly away within the cone, then outside it; test the hidden-reticle anchor independently). No claim of completed regression, saves validated, frame timing/perk compatibility, or verified release. Preserve the now user-reported working candidate and stock rollback; future RB feature should be a separate change with scanner-scoped input ownership and independent enablement/rollback.
+
+
+## Stage D automatic retention and RB experiment — 2026-12-20
+USER_REPORTED: initial 0.3.1.5 candidate launches, gaze targeting works, and automatic gaze-angle retention independently works. User authorizes RB manual lock. Preserve this candidate and original stock rollback; full comprehensive regression/performance not established. Separate scanner/rb-lock-0.3.1.5 source candidate d65e4a4c705141caa139113f5202520367b1fa13 adds scanner-scoped physical Steam Frame RB; [implementation and build gate](https://github.com/captroper/cyberpunk-EyeTracking/blob/a2aa8aecb659da6beffbe6a31c0a75cc4f961314/docs/scanner/RB_LOCK_0.3.1.5.md). Lua 5.4 mock tests passed; native Windows build, unit tests and live verification pending. No game deployment and no full-game backup. The working migration source remains unchanged.

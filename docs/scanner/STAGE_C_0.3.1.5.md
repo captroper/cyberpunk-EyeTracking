@@ -1,0 +1,31 @@
+# Stage C — 0.3.1.5 scanner source candidate
+
+Status (2026-12-20): SOURCE CANDIDATE ONLY. No Windows compile, Redscript compile, install or runtime validation has occurred. Stage B stock VR was USER_REPORTED working with FreeRunner/InkXL enabled.
+
+- Upstream pin: 6f55ff22e11f22ce450e43591b39360f1de39443 (game 2.51 / VR 0.3.1.5).
+- Build-only compatibility commit: cf0c1f8fa9dcb00cd9bb967e64f8b7c8e4c92d9b (optional CVR_CMAKE_GENERATOR; upstream VS2026 default unchanged).
+- Source candidate: de3cf9575d6a570f0f253eb238f5830d9493635f.
+- Native reference: recovered 0.2.9 commit 229d291749f0700a6fa8cf2514950f899f307844.
+- Script reference: recovered 1.4.7 cleanup commit 29f68323fe9a2a825a1670dbbd8ae021797d59b3.
+- The two source commits affect 15 paths only. Preserve scanner/stable, archive refs and the historical rollback files.
+
+## Reconciliation
+
+Three-way merged the 0.2.9 native delta onto target blobs; resolved HUD controller list conflict by adding QuickhacksListGameController to upstream pre-hashed CName array, not replacing the new matching mechanism. Reconciled targeting conflict so a fresh, accepted scanner request can steer scanner broadphase on foot, and the upstream smart gun/perk barrel path is retained as fallback. Preserve upstream camera ownership guards, physical hitscan, menu/input bindings, rendering and HUD resource lifetime. Verify smart gun/perk targeting and shooting in scanner in VR; simultaneous scanner/barrel targeting uses scanner priority for the shared cone as in the old scanner, not confirmed in the new game.
+
+The eye gaze native consumes the XR action-cycle snapshot (cycle.rs samples it independently of foveation); rejects stale, synthetic, invalid or backward gaze. Native aim expires independently of ordinary reach. HUD anchor uses scanner-only masked SURVEILLANCE sprites and the recovered near proxy/depth ratio; camera panels remain unanchored. Keep stable Lua entity retention, independent visual reticle, angular tweak restore, and settings; remove obsolete eye-menu override references. Check bridge availability before activating the scanner or altering angular flats; retry at the settings poll rather than emitting a nil-native error every frame. Keep desktop Mod Settings fallback; whether every setting is visible in the upstream VR bridge needs live confirmation. No scanner XML, new assets, shader, loader, global config, or right-bumper target-lock changes.
+
+Settings defaults preserved (safe opt-in); after install set mode 2, right controller (1), gaze enabled, anchor enabled, retention 6 degrees, moving reticle enabled, hidden gaze reticle, gain 6, gainY 1, range 1.5, offsets zero, wrist-only false if the prior user-scoped settings are not already loaded. Do not import the entire legacy settings INI.
+
+## Validation scope
+
+- VERIFIED_FILE: exact target and recovered blobs; all 15 candidate blobs match local Git hashes. Two manual conflicts resolved. Local subset git diff --check passed; Lua 5.4 loadfile syntax passed (not the CET Lua runtime).
+- Added a focused Rust unit test for fresh real gaze, expiry, invalid/test/backward/NaN rejection. Not executed here; Windows MSVC/Rust and game are not available in the source review environment.
+- No Redscript compiler, Windows ABI/linker, upstream asset layout, game launch, VR control or performance confirmation yet. Native offsets and symbols derive from the 2.51 target and recovered native delta; compile and actual hook validation required.
+
+## Next steps
+
+1. Run scripts/scanner/Build-StageC.ps1 on Windows with game closed, supplying local -Game and -VsInstance paths (not published in the repository). It reads installed stock DLL/loader hashes; clones into a fresh destination, tests the pinned stock runtime build with only build-generator override, runs eye-gaze unit tests, and builds a separate candidate Release. No game files are copied or changed. The result is a three-file scanner-overlay and private manifest/log. If failure, stop and share the relevant error, not full private logs.
+2. Inspect manifest and build identities. Confirm the matching stock VR 0.3.1.5 assets are still in the game. Back up only the installed stock VR DLL and any existing files overwritten by the candidate, not the entire game. Use a separate verified install/rollback step; never deploy if build/tests failed. Steam rollback remains a separate 2.5 route.
+3. Stage D tests: desktop startup/scripts/settings before headset, then one batched session covering gaze/controller targeting, stable retention, parallax, quickhacks and layout editing, LB/R3/Y/RT and locomotion, stock menus, ordinary interactions, weapon/perk aim, device cameras, recenter, gaze loss and performance. Keep FreeRunner/InkXL as elected, no other gameplay mods during comparison. Use disposable save; don't overwrite original. If failure, restore stock DLL and remove/restore only candidate additions.
+4. Do not promote or implement RB target lock until functionality is verified.

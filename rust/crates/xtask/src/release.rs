@@ -144,12 +144,14 @@ pub(crate) fn build(root: &Path, o: &BuildOpts) -> R<()> {
             .and_then(|c| cache_value(&c, "CVR_RED4EXT_SDK_DIR"))
             .map_or_else(|| o.build_dir.join("framework-src\\RED4ext.SDK"), PathBuf::from);
         sdk(root, &sdk_dir)?;
+        // Optional local toolchain override; preserve the upstream release default.
+        let generator = std::env::var("CVR_CMAKE_GENERATOR").unwrap_or_else(|_| GENERATOR.into());
         let mut cfg = Command::new("cmake");
         cfg.arg("-S")
             .arg(root)
             .arg("-B")
             .arg(&o.build_dir)
-            .args(["-G", GENERATOR, "-A", "x64", "-DCVR_RUST_VRIK=ON"])
+            .args(["-G", generator.as_str(), "-A", "x64", "-DCVR_RUST_VRIK=ON"])
             .arg(format!("-DCVR_RUST_PROFILE={want_profile}"));
         cfg.arg(format!("-DCVR_RED4EXT_SDK_DIR={}", sdk_dir.display()));
         if let Some(vs) = &o.vs_instance {

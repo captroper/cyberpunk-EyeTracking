@@ -544,6 +544,8 @@ pub mod trigger {
     }
 }
 
+pub mod scanner_lock;
+
 pub mod scanner {
     /// The scanner request held only while the game confirms it (include/Hooks/ScannerGesture.hpp): an input request
     /// is not proof the game opened the scanner -- a rejected or stale one is released, a game-driven exit respected.

@@ -1,10 +1,11 @@
--- VRInteractionPointer Stage C candidate for 0.3.1.5, based on 1.4.7 reading assist.
+-- VRInteractionPointer 0.3.1.5 RB-lock candidate, based on verified Stage C reading assist.
 -- World aim and visual placement are independent. No simulated button presses.
 local mode,side=1,1
 local eyeTracking,showGazeReticle=false,false
 local anchorScanner,retentionDegrees=true,18
 local readState={}
 local anchorState={}
+local manualEnabled,manualTarget,manualNativeReported=false,nil,false
 local readSerial,anchorSent=0,0
 local anchorError=nil
 local displayRay,visualMode=nil,nil
@@ -35,6 +36,33 @@ local function sendAnchor(token,direction)
 end
 local function resetReading()
   readState={}; anchorState={}; sendAnchor(0)
+end
+-- Manual lock is separate from automatic reading retention.
+local function clearManual(reason)
+  if manualTarget then
+    log('[VRScannerLock] released '..manualTarget.id..' ('..reason..')')
+    manualTarget=nil
+    resetReading()
+    displayRay=nil
+  end
+end
+local function pollManual(eligible)
+  if type(VRScannerLockPoll)~='function' then
+    if eligible and not manualNativeReported then
+      log('[VRScannerLock] native unavailable; install matching RB-lock DLL')
+      manualNativeReported=true
+    end
+    clearManual('native unavailable')
+    return false
+  end
+  manualNativeReported=false
+  local ok,code=pcall(VRScannerLockPoll,eligible)
+  code=ok and tonumber(code) or -1
+  if not eligible or not code or code<0 then
+    clearManual('scanner input unavailable')
+    return false
+  end
+  return code==1
 end
 local function nextReadSerial()
   readSerial=readSerial%2147483646+1; return readSerial
@@ -157,12 +185,16 @@ local function syncSettings()
     if not settings then error('Settings class unavailable') end
     ModSettings.RegisterListenerToClass(settings)
   end
+  local previousMode,previousSide=mode,side
   mode=settings.mode; side=settings.side; visualEnabled=settings.visualEnabled
+  local manual=settings.manualLock==true
+  if manual~=manualEnabled or mode~=previousMode or side~=previousSide then clearManual('settings changed') end
+  manualEnabled=manual
   local wanted=settings.eyeTracking==true
   local anchor=settings.anchorScanner==true
   local degrees=math.max(0,math.min(35,tonumber(settings.retentionDegrees) or 18))
   local visible=settings.showGazeReticle==true
-  if eyeTracking~=wanted then resetGaze(); resetReading() end
+  if eyeTracking~=wanted then clearManual('aim mode changed'); resetGaze(); resetReading() end
   if anchorScanner~=anchor or retentionDegrees~=degrees or showGazeReticle~=visible then resetReading() end
   eyeTracking=wanted; showGazeReticle=visible
   anchorScanner,retentionDegrees=anchor,degrees
@@ -467,6 +499,73 @@ local function scannerEntityAnchor(id,origin,acquisition)
   if valid(root) then return root,'entity origin',root end
   return nil,'no valid entity point',root
 end
+-- An RB press acquires the actual game-reported selection. Follow the
+-- acquired entity reference by its live root translation; never write a fake
+-- target ID or retain an arbitrary gaze ray after the entity is invalid.
+local function cameraOrigin()
+  local cam=Game.GetCameraSystem()
+  local t=Transform.new(); cam:GetActiveCameraWorldTransform(t)
+  return anchorXYZ(t.position)
+end
+local function manualDirection(origin,point)
+  if not origin or not point then return nil end
+  return unit({x=point.x-origin.x,y=point.y-origin.y,z=point.z-origin.z})
+end
+local function manualAcquire(origin,acquisition)
+  local ok,id,entityId=pcall(selectedScanner)
+  if not ok or not id or not entityId or not origin then
+    log('[VRScannerLock] no valid selected object')
+    return nil
+  end
+  if eyeTracking and gazeAge>0 then
+    log('[VRScannerLock] acquisition skipped: stale gaze')
+    return nil
+  end
+  local prior=(readState.id==id and readState.candidate and readState.candidate.point) or acquisition
+  local good,point,why,root=pcall(scannerEntityAnchor,id,origin,prior)
+  if not good or not point or not root or not manualDirection(origin,point) then
+    log('[VRScannerLock] cannot resolve selected object')
+    return nil
+  end
+  manualTarget={id=id,entityId=entityId,
+    offset={x=point.x-root.x,y=point.y-root.y,z=point.z-root.z},
+    point=point,anchorPoint=xyz(point),anchorToken=nextReadSerial(),missing=0}
+  resetReading(); displayRay=nil
+  log('[VRScannerLock] locked '..id..' ('..tostring(why)..')')
+  return Vector4.new(point.x,point.y,point.z,1)
+end
+local function manualContinue(origin,dt)
+  local m=manualTarget
+  if not m then return nil end
+  local ent=anchorTry(function() return Game.FindEntityByID(m.entityId) end)
+  local root=ent and anchorXYZ(anchorTry(function()
+    if type(IsDefined)=='function' and not IsDefined(ent) then return nil end
+    return ent:GetWorldPosition()
+  end))
+  if not root or not origin then clearManual('object unavailable'); return nil end
+  local p={x=root.x+m.offset.x,y=root.y+m.offset.y,z=root.z+m.offset.z}
+  if not manualDirection(origin,p) then clearManual('object out of aim range'); return nil end
+  -- Brief engine selection transitions are tolerated, but the game must
+  -- keep confirming the same target; don't aim an invalid target indefinitely.
+  local ok,selected=pcall(selectedScanner)
+  local step=math.max(0,math.min(0.1,tonumber(dt) or 0))
+  m.missing=(ok and selected==m.id) and 0 or (m.missing+step)
+  if m.missing>=0.35 then clearManual('selection lost'); return nil end
+  m.point=p
+  return Vector4.new(p.x,p.y,p.z,1)
+end
+local function manualPlacement()
+  local m=manualTarget
+  if not m or not eyeTracking or not anchorScanner or showGazeReticle then return 0 end
+  -- Keep the old reading plane stable for small animation movement; follow
+  -- substantial root translation using a new native anchor acquisition token.
+  if distanceSq(m.point,m.anchorPoint)>=0.25*0.25 then
+    m.anchorPoint=xyz(m.point)
+    m.anchorToken=nextReadSerial()
+  end
+  anchorState={point=m.anchorPoint,hasEntityAnchor=true,token=m.anchorToken}
+  return m.anchorToken
+end
 -- Placement lifetime follows the actual selected entity, NOT the retention cone.
 -- A brief missing blackboard sample does not move an already-held panel.
 local function placementStep(origin,dt)
@@ -575,11 +674,24 @@ local function tick(dt)
   end
   local bb = p:GetPlayerStateMachineBlackboard()
   if not bb or bb:GetBool(carrying) or bb:GetInt(takedown) ~= 0 then return false end
-  if mode == 1 and bb:GetInt(vision) == 0 then return false end
+  local scanning=bb:GetInt(vision) ~= 0
+  if mode == 1 and not scanning then return false end
+  local pressed=pollManual(scanning and manualEnabled)
+  if pressed and manualTarget then clearManual('RB'); pressed=false end
+  local lockedOrigin
+  local lockedPoint
+  if manualTarget then
+    lockedOrigin=cameraOrigin()
+    lockedPoint=manualContinue(lockedOrigin,dt)
+  end
   local x,y,z,n,point
   local anchorToken,retained=0,false
   local rawPoint,rawOrigin
-  if eyeTracking then
+  if lockedPoint then
+    local ray=manualDirection(lockedOrigin,lockedPoint)
+    if not ray then clearManual('invalid aim'); return false end
+    point=lockedPoint; x,y,z,n=ray.x,ray.y,ray.z,1
+  elseif eyeTracking then
     local ray=eyeRay(dt)
     if not ray then return false end
     x,y,z,n=ray.x,ray.y,ray.z,1
@@ -599,18 +711,38 @@ local function tick(dt)
   local d = 15/n
   point = Vector4.new(o.x+x*d,o.y+y*d,o.z+z*d,1)
   end
-  if bb:GetInt(vision) ~= 0 then
-    if wristOnly then
+  if scanning then
+    if wristOnly and not manualTarget then
       -- Use the hand's world direction from the eye origin. Head rotation never
       -- enters the aim calculation; only eye translation changes this point.
       local cam=Game.GetCameraSystem()
       local t=Transform.new(); cam:GetActiveCameraWorldTransform(t)
       point=Vector4.new(t.position.x+15*x/n,t.position.y+15*y/n,t.position.z+15*z/n,1)
     end
+    if pressed and not manualTarget then
+      lockedOrigin=cameraOrigin()
+      lockedPoint=manualAcquire(lockedOrigin,xyz(point))
+      if lockedPoint then
+        local ray=manualDirection(lockedOrigin,lockedPoint)
+        if not ray then clearManual('invalid acquisition'); return false end
+        point=lockedPoint; x,y,z,n=ray.x,ray.y,ray.z,1
+      end
+    end
     local wanted=eyeTracking and (showGazeReticle and 'gaze-display' or 'gaze-hidden') or 'controller'
     if visualMode and visualMode~=wanted then restore(); nextFind=0 end
     visualMode=wanted
-    if eyeTracking then
+    if manualTarget then
+      -- The displayed ray follows the locked target. Missing HUD widgets
+      -- must not cancel the independent native aim.
+      local fn=eyeTracking and gazeVisual or visual
+      local ok,err
+      if eyeTracking then ok,err=pcall(fn,point,{x=x/n,y=y/n,z=z/n},dt)
+      else ok,err=pcall(fn,point,{x=x/n,y=y/n,z=z/n}) end
+      if not ok then
+        if visualError~=tostring(err) then log('[VRScannerLock] visual: '..tostring(err)); visualError=tostring(err) end
+        restore(); nextFind=os.time()+2
+      end
+    elseif eyeTracking then
       local ok,err=pcall(gazeVisual,point,{x=x/n,y=y/n,z=z/n},dt)
       if not ok then
         if visualError~=tostring(err) then log('[VRInteractionPointer] gaze visual: '..tostring(err)); visualError=tostring(err) end
@@ -636,9 +768,9 @@ local function tick(dt)
       end
       if visualEnabled and not ok then return false end
     end
-  else restore(); resetReading() end
+  else clearManual('scanner closed'); restore(); resetReading() end
   -- Existing ordinary-interaction prototype is retained in mode 2, unchanged.
-  local useLegacy = bb:GetInt(vision) == 0
+  local useLegacy = not scanning
   if useLegacy then
     if type(VRReachHold) == "function" then VRReachHold(point,0.25) end
     VRReachAim(point)
@@ -648,7 +780,7 @@ local function tick(dt)
     if type(VRReachAim)=='function' then pcall(VRReachAim,Vector4.new(0,0,0,0)) end
     aimHeld=false; lastAimPoint=nil
   end
-  if bb:GetInt(vision) ~= 0 then
+  if scanning then
     if type(VRScannerAim)~="function" then error("Scanner native missing: install the tested LookAt DLL") end
     local accepted=VRScannerAim(point)==true
     if not accepted then
@@ -656,7 +788,15 @@ local function tick(dt)
       return false
     end
     nativeScannerHeld=true
-    if eyeTracking then
+    if manualTarget then
+      local token=manualPlacement()
+      local direction=nil
+      if token~=0 then
+        local ok,result=pcall(placementDirection,lockedOrigin)
+        if ok then direction=result end
+      end
+      sendAnchor(token,direction)
+    elseif eyeTracking then
       if not retained and rawPoint and gazeAge==0 then readState.lastFree={point=rawPoint,origin=rawOrigin} end
       local token=rawOrigin and placementStep(rawOrigin,dt) or 0
       local direction=nil
@@ -693,15 +833,15 @@ registerForEvent('onUpdate',function(dt)
   end
   active=ok and result==true
   if not active then
-    resetGaze(); resetReading(); clearNativeScanner(); releaseReach()
+    pollManual(false); clearManual('scanner inactive'); resetGaze(); resetReading(); clearNativeScanner(); releaseReach()
     if widget then restore() end
   end
 end)
 registerForEvent('onInit',function()
-  log('[VRInteractionPointer] Stage C 0.3.1.5 candidate; 1.4.7 reading assist, upstream menus')
+  log('[VRInteractionPointer] 0.3.1.5 RB-lock candidate; separate automatic retention, upstream menus')
 end)
 registerForEvent('onShutdown',function()
-  resetReading(); restoreAngular(); clearNativeScanner(); releaseReach(); restore()
+  pollManual(false); clearManual('shutdown'); resetReading(); restoreAngular(); clearNativeScanner(); releaseReach(); restore()
   if settings then pcall(function() ModSettings.UnregisterListenerToClass(settings) end) end
 end)
-return { status=function() return {mode=mode,side=side,active=active,error=lastError} end }
+return { status=function() return {mode=mode,side=side,active=active,error=lastError,manualLocked=manualTarget~=nil,manualTarget=manualTarget and manualTarget.id or nil} end }

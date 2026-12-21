@@ -45,3 +45,15 @@ pub(crate) unsafe extern "C" fn scanner_anchor_at(_ctx: *mut c_void, frame: *mut
         if let Some(o) = out.cast::<bool>().as_mut() { *o = ok; }
     }
 }
+
+
+/// Request the physical RB route only while the CET scanner is active; consume one fresh edge.
+pub(crate) unsafe extern "C" fn scanner_lock_poll(_ctx: *mut c_void, frame: *mut StackFrame, out: *mut c_void, _: i64) {
+    let mut enabled = false;
+    // SAFETY: matching registered Bool parameter and Int32 output slot.
+    unsafe {
+        if let Some(f) = frame.as_mut() { f.get_parameter(&mut enabled); f.finish_params(); }
+        let status = cvr_xr::input::scanner_lock_poll(enabled);
+        if let Some(o) = out.cast::<i32>().as_mut() { *o = status; }
+    }
+}

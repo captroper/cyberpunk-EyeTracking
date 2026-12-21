@@ -686,6 +686,7 @@ static NATIVES: &[Native] = &[
     now(c"VRIntroTakeBootNotice", VRIntroTakeBootNotice, Some(c"Bool"), &[p(c"Float", c"fade")]),
     now(c"VRIntroHum", VRIntroHum, None, &[p(c"Bool", c"on"), p(c"Float", c"volume")]),
     now(c"VRScannerAim", VRScannerAim, Some(c"Bool"), &[p(c"Vector4", c"point")]),
+    now(c"VRScannerLockPoll", crate::mechanics::eye_pointer::scanner_lock_poll, Some(c"Int32"), &[p(c"Bool", c"enabled")]),
     now(c"VRInteractionMenuOpen", crate::mechanics::eye_pointer::menu_open, Some(c"Bool"), &[]),
     now(c"VRInteractionGaze", crate::mechanics::eye_pointer::gaze, Some(c"Vector4"), &[]),
     now(c"VRScannerHudAnchor", crate::mechanics::eye_pointer::scanner_anchor, Some(c"Bool"), &[p(c"Int32", c"token")]),

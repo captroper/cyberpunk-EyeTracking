@@ -440,7 +440,9 @@ pub fn face_buttons_held(mask: u16) -> bool {
 #[no_mangle]
 pub extern "C" fn cvr_input_publish_scanner_vision(state: i32) {
     SCANNER_HAND_PHYSICS.publish(state);
-    SCANNER_VISION.store((tick() << 1) | (state == 1) as u64, Ordering::Release);
+    let now = tick();
+    SCANNER_VISION.store((now << 1) | (state == 1) as u64, Ordering::Release);
+    if state != 1 { cvr_input::scanner_lock::SCANNER_LOCK_GATE.publish(false, now); }
 }
 /// The world's time dilation (main's 0.2.4 SetVRWorldTimeScale): world slow motion holds the tracked hands' physics
 /// like the scanner does -- independent reasons, leaving one never resumes physics the other still holds.
@@ -644,6 +646,7 @@ pub unsafe extern "C" fn cvr_xinput_merge(user: u32, state: *mut XState, real_re
     let st = &mut *state;
     let mut vr = VrController::default();
     if lc.xinput_hook == 0 || !super::xr_calls::controller_state(&mut vr) {
+        cvr_input::scanner_lock::SCANNER_LOCK_GATE.publish(false, tick());
         m.close_trigger_route();
         cvr_cpp_xr_set_shared_slot(K_RIGHT_SECONDARY_BTN, 0.0);
         m.sense_event(false, false);
@@ -746,6 +749,7 @@ pub unsafe extern "C" fn cvr_xinput_merge(user: u32, state: *mut XState, real_re
         st.pad.buttons &= !0x4000;
     }
     if cvr_cpp_vrui_captures_input() {
+        cvr_input::scanner_lock::SCANNER_LOCK_GATE.publish(false, tick());
         m.close_trigger_route();
         m.scanner_latch = false;
         st.pad = Gamepad::default();
@@ -901,6 +905,7 @@ pub unsafe extern "C" fn cvr_xinput_merge(user: u32, state: *mut XState, real_re
 
     // THE VANILLA PAD, WHILE A MENU OR A BRAINDANCE IS UP.
     if keypad_input || (CyberpunkVR_InputDefaultInUi != 0 && (menu_mode != 0 || in_braindance || bd_active)) {
+        cvr_input::scanner_lock::SCANNER_LOCK_GATE.publish(false, tick());
         m.close_trigger_route();
         m.scanner_latch = false;
         st.pad.buttons |= vr.buttons;
@@ -1012,6 +1017,14 @@ pub unsafe extern "C" fn cvr_xinput_merge(user: u32, state: *mut XState, real_re
     let wire_owns_grip = physical_cyberware && cyberware_kind == 3 && !on_ladder;
     let scanner_vision = cvr_input_scanner_vision();
     let scanner_active = scanner_vision == 1 && menu_mode == 0;
+    // The physical RB is claimed earlier in the XR action cycle, only while
+    // this game-thread confirmation and the Lua lease are both fresh.
+    cvr_input::scanner_lock::SCANNER_LOCK_GATE.publish(
+        scanner_active && gameplay_screen && !ui_popup_open && !menu_capture
+            && !mounted && !device_takeover && !in_braindance && !bd_active
+            && !on_ladder && !cvr_cpp_lobby_world_shown(),
+        tick(),
+    );
     let scanner_steals_rt = scanner_active && CyberpunkVR_ScannerTriggerTag != 0 && !g_isInVehicle;
     let firearm_trigger = g_VRBind == 4
         && gameplay_screen

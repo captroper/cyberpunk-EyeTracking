@@ -537,6 +537,17 @@ unsafe fn read_vec2(session: xr::Session, action: u64, path: u64) -> (f32, f32) 
     }
 }
 
+// The native XR bumper is intercepted before the gadget chord generates
+// its own virtual RB. Only the dedicated Steam Frame action is eligible.
+static SCANNER_LOCK_ROUTE: Mutex<cvr_input::scanner_lock::ScannerLockRoute> =
+    Mutex::new(cvr_input::scanner_lock::ScannerLockRoute::new());
+
+pub fn scanner_lock_poll(enabled: bool) -> i32 {
+    let now = unsafe { windows_sys::Win32::System::SystemInformation::GetTickCount64() };
+    let epoch = cvr_input::scanner_lock::SCANNER_LOCK_GATE.epoch(now);
+    SCANNER_LOCK_ROUTE.lock().unwrap_or_else(|e| e.into_inner()).poll(enabled, epoch, now)
+}
+
 static TRIANGLE_LOGGED: AtomicBool = AtomicBool::new(false);
 static MENU_LOGGED: AtomicBool = AtomicBool::new(false);
 
@@ -564,6 +575,7 @@ pub unsafe extern "C" fn cvr_xr_sample_controllers(
         let mut chord = Chord::default();
         let mut trigger_active = [false; 2];
         let mut left_click_valid = false;
+        let mut right_bumper = None;
         if f.gameplay_active {
             for (i, u) in ui.iter_mut().enumerate() {
                 let path = a.hand_paths[i];
@@ -607,6 +619,7 @@ pub unsafe extern "C" fn cvr_xr_sample_controllers(
                 // bound only on the Steam Frame controllers' own profile
                 let (bumper, native) = if a.steam_frame[7] != 0 { read_bool_active(session, a.steam_frame[7], path) } else { (false, false) };
                 if i == 1 {
+                    right_bumper = (native && f.sync_ok).then_some(bumper);
                     cvr_input::modifier::NATIVE_PAD.store(native, Ordering::Relaxed);
                 }
                 let triangle = i == 0 && f.psvr2 && a.psvr2_triangle_touch != 0 && read_bool(session, a.psvr2_triangle_touch, path);
@@ -626,6 +639,16 @@ pub unsafe extern "C" fn cvr_xr_sample_controllers(
         let focused = crate::events::session_state() == xr::SessionState::FOCUSED;
         let menu = GetMenuMode() != 0;
         let captured = cvr_vrui_captures_input() || cvr_vrmenu_captures_buttons();
+        {
+            let now = windows_sys::Win32::System::SystemInformation::GetTickCount64();
+            let eligible = f.gameplay_active && f.sync_ok && focused && !menu && !captured
+                && !cvr_menu_lobby_world_shown()
+                && !core::ptr::read_volatile(&raw const g_isInVehicle);
+            let epoch = if eligible { cvr_input::scanner_lock::SCANNER_LOCK_GATE.epoch(now) } else { None };
+            if SCANNER_LOCK_ROUTE.lock().unwrap_or_else(|e| e.into_inner()).sample(right_bumper, epoch, now) {
+                ctrl.buttons &= !XB_RIGHT_SHOULDER;
+            }
+        }
         let mut owners = CLICKS.lock().unwrap_or_else(|p| p.into_inner());
         let owners = owners.get_or_insert_with(|| ClickOwners {
             deferred: Default::default(),

@@ -62,4 +62,7 @@ public class VRInteractionPointerSettings extends IScriptable {
   @runtimeProperty("ModSettings.max", "35")
   @runtimeProperty("ModSettings.step", "1")
   public let retentionDegrees: Float = 18.0;
+  @runtimeProperty("ModSettings.mod", "VR Interaction Pointer")
+  @runtimeProperty("ModSettings.displayName", "Right bumper: manual scanner target lock (Steam Frame)")
+  public let manualLock: Bool = true;
 }

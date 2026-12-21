@@ -176,6 +176,8 @@ pub struct Frame {
     pub serial: u64,
     pub masked: bool,
     pub loot_visible: bool,
+    /// True only when every sprite in this captured frame belongs to the scanner.
+    pub scanner_only: bool,
     /// No canvas: the channel shows nothing this frame (the snapshot's windows are empty).
     pub empty: bool,
     /// The producing queue's fence: the canvas is finished once it reaches `serial`. A reader on another queue reads it
@@ -1392,6 +1394,15 @@ pub fn mask_native(channel: u32) -> bool {
     cvr_hud_panel_consumer_ready(channel) || cvr_hud_panel_consumer_primed(channel)
 }
 
+// Same FNV-1a entry names as cvr-ffi's HUD channel classifier. Use the exact
+// sprite list captured for this frame, not a guessed active game mode.
+fn scanner_sprite_name(name: u64) -> bool {
+    fn hash(bytes: &[u8]) -> u64 {
+        bytes.iter().fold(14695981039346656037u64, |h, b| (h ^ u64::from(*b)).wrapping_mul(1099511628211))
+    }
+    name == hash(b"scanner") || name == hash(b"scanner_details") || name == hash(b"quickhacks")
+}
+
 /// Capture: the channel's newest snapshot drawn into a free slot on `queue` and published as its latest frame.
 /// `style` is the panel's brightness, shadow and glow (xr_hud_brightness, xr_hud_shadow, xr_hud_glow).
 ///
@@ -1826,6 +1837,7 @@ pub unsafe extern "C" fn cvr_hud_panel_capture(
             frame.serial = *submitted;
             frame.masked = source.masked;
             frame.loot_visible = source.loot_visible;
+            frame.scanner_only = !source.sprites.is_empty() && source.sprites.iter().all(|s| scanner_sprite_name(s.name));
             frame.fence = Some(fence.clone());
             frame.hud_rect = source.hud_rect;
             frame.windshield_map = source.windshield_map;

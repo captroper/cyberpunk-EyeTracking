@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use cvr_body::hud_place::{self as place, Panel, Placer};
 use cvr_body::vehicle_minimap::VehicleMinimapAnchor;
-use cvr_body::xr::{Quat, Vec3};
+use cvr_body::xr::{conjugate_quat, multiply_quat, rotate_vector, Quat, Vec3};
 use cvr_gpu::hud_panel::{self, Frame as CanvasFrame};
 use cvr_gpu::space_quad::{self, Blend, SpaceQuad, SpaceQuads, Target};
 use cvr_settings::lc;
@@ -68,6 +68,8 @@ const _: () = assert!(core::mem::size_of::<PoseDebug>() == 96 && core::mem::offs
 extern "C" {
     /// The body's follow offset (cvr-rig).
     fn cvr_body_yaw_follow_offset() -> f32;
+    // cvr-rig: game-world units per tracking-space metre.
+    fn cvr_camera_world_scale() -> f32;
     /// The wheel's anchor for the vehicle's map (cvr-rig): false when nothing is being driven or it is stale.
     fn cvr_anim_wheel_read_minimap_anchor(origin: u64, out: *mut VehicleMinimapAnchor) -> bool;
     fn cvr_pose_node_current(out: *mut c_void);
@@ -114,12 +116,110 @@ impl Plan {
     }
 }
 
+// Short-lived request from the game-thread Lua scanner only. A new token
+// denotes a new fixation; serial also changes on release, even between render frames.
+#[derive(Default)]
+struct ScannerRequest {
+    token: i32,
+    serial: u64,
+    seen: Option<std::time::Instant>,
+    origin: u64,
+    direction: Option<Vec3>,
+    depth: Option<f32>,
+}
+static SCANNER_REQUEST: Mutex<ScannerRequest> = Mutex::new(ScannerRequest { token: 0, serial: 0, seen: None, origin: 0, direction: None, depth: None });
+
+fn unit_direction(d: Vec3) -> Option<Vec3> {
+    let n = (d.x * d.x + d.y * d.y + d.z * d.z).sqrt();
+    (n.is_finite() && n > 0.0001).then(|| Vec3 { x: d.x / n, y: d.y / n, z: d.z / n })
+}
+fn tracking_direction(view: [f32; 4], origin: u64) -> Option<Vec3> {
+    if !view[3].is_finite() || view[3] < 0.5 { return None; }
+    let d = unit_direction(Vec3 { x: view[0], y: view[1], z: view[2] })?;
+    let mut head = cvr_xr::tracking::HeadPose::EMPTY;
+    // The published game-thread head is BASE-relative. The HUD uses LOCAL poses.
+    // Reconstruct the same tracking-space orientation before rotating the view ray.
+    if !unsafe { cvr_xr::tracking::cvr_xr_get_head_pose(&mut head) } || head.origin_serial != origin { return None; }
+    let base = cvr_xr::tracking::base_for(origin)?;
+    let [x, y, z, w] = head.ori;
+    let orientation = multiply_quat(base.orientation, Quat { x, y, z, w });
+    unit_direction(rotate_vector(orientation, d))
+}
+
+// Keep the earlier native ABI usable; 1.4.3 uses the direction-aware entry.
+pub fn scanner_anchor_request(token: i32) {
+    let _ = scanner_anchor_request_at(token, None);
+}
+pub fn scanner_anchor_request_at(token: i32, view: Option<[f32; 4]>) -> bool {
+    let mut r = lock(&SCANNER_REQUEST);
+    let token = token.max(0);
+    let origin = cvr_xr::tracking::origin_serial();
+    if r.token != token || r.origin != origin || r.seen.is_some_and(|at| at.elapsed().as_millis() > 250) {
+        let direction = if token != 0 {
+            match view {
+                Some(d) => match tracking_direction(d, origin) {
+                    Some(dir) => Some(dir),
+                    None => return false,
+                },
+                None => None,
+            }
+        } else { None };
+        r.serial = r.serial.wrapping_add(1);
+        r.direction = direction;
+        // The existing ABI uses w=1 for a direction-only request. The trial
+        // sends w=1+distance in game metres only for a valid entity reference.
+        r.depth = if token != 0 {
+            view.and_then(|d| {
+                let distance = d[3] - 1.0;
+                let scale = unsafe { cvr_camera_world_scale() };
+                let depth = distance / scale;
+                (distance.is_finite() && distance > 0.05 && scale.is_finite() && scale > 0.0
+                    && depth.is_finite() && depth > 0.0).then(|| depth.clamp(0.75, 30.0))
+            })
+        } else { None };
+        r.origin = origin;
+    }
+    r.token = token;
+    r.seen = (token != 0).then(std::time::Instant::now);
+    true
+}
+fn scanner_anchor_snapshot(origin: u64) -> Option<(u64, Option<Vec3>, Option<f32>)> {
+    let r = lock(&SCANNER_REQUEST);
+    if r.token == 0 || r.origin != origin || !r.seen.is_some_and(|at| at.elapsed().as_millis() <= 250) { return None; }
+    Some((r.serial, r.direction, r.depth))
+}
+
+// Rotate the entire original canvas around the viewer to the acquired target
+// direction. Keep the original visible plane size, depth and stereo mode.
+// The virtual distant plane is represented by a near proxy during rendering.
+fn scanner_target_panel(mut panel: Panel, head: Vec3, direction: Vec3) -> Option<Panel> {
+    let d = unit_direction(direction)?;
+    let local = rotate_vector(conjugate_quat(panel.orientation), d);
+    // Shortest rotation from local forward (-Z) to the requested ray.
+    let w = 1.0 - local.z;
+    let n = (local.x * local.x + local.y * local.y + w * w).sqrt();
+    if !n.is_finite() || n < 0.001 { return None; }
+    let turn = Quat { x: local.y / n, y: -local.x / n, z: 0.0, w: w / n };
+    let forward = rotate_vector(panel.orientation, Vec3 { x: 0.0, y: 0.0, z: -1.0 });
+    let distance = (panel.position.x - head.x) * forward.x
+        + (panel.position.y - head.y) * forward.y
+        + (panel.position.z - head.z) * forward.z;
+    if !distance.is_finite() || distance <= 0.0 { return None; }
+    panel.orientation = multiply_quat(panel.orientation, turn);
+    panel.position = Vec3 { x: head.x + d.x * distance, y: head.y + d.y * distance, z: head.z + d.z * distance };
+    panel.drawable().then_some(panel)
+}
+
 struct State {
     placer: Placer,
+    // Pose in XR tracking space, not a game-world entity transform. The origin
+    // serial prevents holding a pose across recentering.
+    // Frozen near proxy, acquisition head, and near/virtual-depth ratio.
+    scanner_anchor: Option<(u64, u64, Panel, Vec3, f32)>,
     /// The main channel's last canvas: the vehicle's map keeps its tile's place while the main channel shows nothing.
     main_size: (u32, u32),
 }
-static STATE: Mutex<State> = Mutex::new(State { placer: Placer::new(), main_size: (0, 0) });
+static STATE: Mutex<State> = Mutex::new(State { placer: Placer::new(), scanner_anchor: None, main_size: (0, 0) });
 
 fn settings() -> place::Settings {
     place::Settings {
@@ -195,7 +295,14 @@ fn plan(head: &xr::Posef, finished: bool) -> Plan {
     };
     let s = settings();
     let mut state = lock(&STATE);
-    let State { placer, main_size } = &mut *state;
+    let State { placer, main_size, scanner_anchor } = &mut *state;
+    let scanner_request = scanner_anchor_snapshot(origin);
+    let scanner_serial = scanner_request.map(|r| r.0);
+    // An empty, late or temporarily unmasked canvas is not a target release.
+    // Retain only the pose (never the old texture) until the request/origin changes.
+    if scanner_anchor.as_ref().is_some_and(|held| scanner_serial != Some(held.0) || origin != held.1) {
+        *scanner_anchor = None;
+    }
     let mut main: Option<Panel> = None;
     let mut projected_map = 0;
     for channel in 0..place::CHANNELS as u32 {
@@ -223,7 +330,37 @@ fn plan(head: &xr::Posef, finished: bool) -> Plan {
             continue;
         }
         let panel = placer.place(channel, &s, &frame, &place::Canvas { width, height, loot_visible: canvas.loot_visible });
-        let Some(panel) = panel.filter(Panel::drawable) else { continue };
+        let Some(mut panel) = panel.filter(Panel::drawable) else { continue };
+        // SURVEILLANCE is shared with cameras and sniper HUDs. Only ever anchor
+        // a nonempty, masked frame whose actual captured sprites are scanner-only.
+        if channel == place::SURVEILLANCE && canvas.scanner_only && !canvas.empty && canvas.masked {
+            if let Some((serial, direction, depth)) = scanner_request {
+                if scanner_anchor.is_none() {
+                    let anchored = match direction {
+                        Some(d) => scanner_target_panel(panel, frame.position, d),
+                        None => Some(panel), // legacy 1.4.1 request only
+                    };
+                    if let Some(anchored) = anchored {
+                        let delta = Vec3 { x: anchored.position.x - frame.position.x, y: anchored.position.y - frame.position.y, z: anchored.position.z - frame.position.z };
+                        let near = (delta.x * delta.x + delta.y * delta.y + delta.z * delta.z).sqrt();
+                        // When depth is unavailable or implausible, preserve the previous anchor.
+                        let ratio = depth.filter(|d| d.is_finite() && *d > 0.05 && near.is_finite() && near > 0.05)
+                            .map_or(1.0, |d| (near / d).clamp(0.05, 2.0));
+                        *scanner_anchor = Some((serial, origin, anchored, frame.position, ratio));
+                    }
+                }
+                if let Some(held) = scanner_anchor.as_ref() {
+                    panel = held.2;
+                    // P_near(H) = H + ratio * (P_far - H).
+                    // Equivalent to a distant plane for the centre eye, without
+                    // growing the submitted quad or changing binocular disparity.
+                    let k = 1.0 - held.4;
+                    panel.position.x += k * (frame.position.x - held.3.x);
+                    panel.position.y += k * (frame.position.y - held.3.y);
+                    panel.position.z += k * (frame.position.z - held.3.z);
+                }
+            }
+        }
         if channel == place::MAIN {
             main = Some(panel);
         }
@@ -310,6 +447,7 @@ fn note_main(head: &xr::Posef, panel: &Panel, placer: &Placer, canvas: &CanvasFr
 /// afresh after it. `one_picture`: the game shows its own HUD in that picture, so its slots must not stay masked.
 pub fn pause(one_picture: bool) {
     let mut state = lock(&STATE);
+    state.scanner_anchor = None;
     for channel in 0..place::CHANNELS as u32 {
         if one_picture || !switched_on(channel) {
             hud_panel::cvr_hud_panel_drop_consumer(channel);
@@ -664,6 +802,7 @@ impl XrPlan {
 
 /// The manager's shutdown (its GPU work drained): the channels let go, nothing drawn until the next Present locates.
 pub fn shutdown() {
+    lock(&STATE).scanner_anchor = None;
     *lock(&LOCATED) = None;
     for channel in 0..place::CHANNELS as u32 {
         hud_panel::cvr_hud_panel_drop_consumer(channel);

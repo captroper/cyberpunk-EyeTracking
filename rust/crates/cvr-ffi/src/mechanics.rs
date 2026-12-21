@@ -148,6 +148,7 @@ mod lobby_creation;
 #[allow(dead_code)]
 mod lobby_engrams;
 mod lobby_hands;
+pub(crate) mod eye_pointer;
 #[allow(dead_code)]
 mod lobby_holo;
 #[allow(dead_code)]

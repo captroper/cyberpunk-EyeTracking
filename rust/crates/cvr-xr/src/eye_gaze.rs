@@ -659,6 +659,21 @@ fn sample_openxr_at(session: u64, view_space: u64, display_time: i64, sync_ok: b
     st.publish(sample_valid, duplicate_sample);
 }
 
+/// Fresh, real OpenXR gaze direction in VIEW space. Independent of rendering/foveation.
+/// Reject test injection, invalid samples and stale runtime data.
+pub fn interaction_direction() -> Option<[f32; 3]> {
+    interaction_direction_at(snapshot(), qpc_now_us())
+}
+
+fn interaction_direction_at(s: XrGazeSnapshot, now: u64) -> Option<[f32; 3]> {
+    if !s.sample_valid || s.test_active || s.sample_us == 0 || now < s.sample_us || now - s.sample_us > 150_000 {
+        return None;
+    }
+    let n = s.dir.iter().map(|v| v * v).sum::<f32>().sqrt();
+    if !n.is_finite() || n < 0.001 || s.dir[2] >= -0.01 { return None; }
+    Some(s.dir.map(|v| v / n))
+}
+
 /// Reads the latest published OpenXR eye-gaze snapshot.
 pub fn snapshot() -> XrGazeSnapshot {
     let guard = SNAPSHOT_LOCK.lock();
@@ -674,6 +689,22 @@ mod tests {
     fn reset_all() {
         set_test_gaze(0, 0.0, 0.0);
         shutdown();
+    }
+
+    #[test]
+    fn interaction_direction_requires_fresh_real_forward_gaze() {
+        let sample = XrGazeSnapshot {
+            sample_valid: true, sample_us: 1_000_000,
+            dir: [0.6, 0.0, -0.8], ..Default::default()
+        };
+        let actual = interaction_direction_at(sample, 1_150_000).unwrap();
+        assert!((actual[0] - sample.dir[0]).abs() < 1e-6 && (actual[2] - sample.dir[2]).abs() < 1e-6);
+        assert_eq!(interaction_direction_at(sample, 1_150_001), None);
+        assert_eq!(interaction_direction_at(sample, 999_999), None);
+        assert_eq!(interaction_direction_at(XrGazeSnapshot { test_active: true, ..sample }, 1_000_000), None);
+        assert_eq!(interaction_direction_at(XrGazeSnapshot { sample_valid: false, ..sample }, 1_000_000), None);
+        assert_eq!(interaction_direction_at(XrGazeSnapshot { dir: [0.0, 0.0, 1.0], ..sample }, 1_000_000), None);
+        assert_eq!(interaction_direction_at(XrGazeSnapshot { dir: [f32::NAN, 0.0, -1.0], ..sample }, 1_000_000), None);
     }
 
     #[test]

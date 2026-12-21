@@ -71,7 +71,7 @@ static FOUND: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new
 static FOUND_PENDING: Mutex<Option<String>> = Mutex::new(None);
 
 /// The HUD controllers whose roots get a crop of their own (pre-hashed CNames for O(1) scan match).
-const PHONE_CLASSES: [(CName, &str); 13] = [
+const PHONE_CLASSES: [(CName, &str); 14] = [
     (CName::hashed("NewHudPhoneGameController"), "NewHudPhoneGameController"),
     (CName::hashed("HudPhoneGameController"), "HudPhoneGameController"),
     (CName::hashed("HotkeysWidgetController"), "HotkeysWidgetController"),
@@ -80,6 +80,7 @@ const PHONE_CLASSES: [(CName, &str); 13] = [
     (CName::hashed("gameuiPanzerHUDGameController"), "gameuiPanzerHUDGameController"),
     (CName::hashed("gameuiBriefingGameController"), "gameuiBriefingGameController"),
     (CName::hashed("scannerDetailsGameController"), "scannerDetailsGameController"),
+    (CName::hashed("QuickhacksListGameController"), "QuickhacksListGameController"),
     (CName::hashed("hudCameraController"), "hudCameraController"),
     (CName::hashed("hudSniperNestController"), "hudSniperNestController"),
     (CName::hashed("gameuiScannerGameController"), "gameuiScannerGameController"),

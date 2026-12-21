@@ -128,6 +128,7 @@ extern "C" {
     fn cvr_cpp_menu_mode() -> i32;
     fn cvr_cpp_vrui_captures_input() -> bool;
     fn cvr_cpp_device_cam_active() -> bool;
+    fn cvr_cpp_remote_cam_on() -> bool;
     fn cvr_cpp_gaze_tangent_y() -> f32;
     /// cvr::reach::AimPoint: the point the hand reaches for, while the script gives one (src/Natives/Reach.cpp).
     fn cvr_cpp_reach_aim_point(point: *mut f32) -> bool;
@@ -319,6 +320,16 @@ pub unsafe extern "C" fn CvrStoryAttentionAfter(user: usize, transform: *mut f32
         }
         if !is_local_player {
             return;
+        }
+        // The scanner and broadphase must consume the same world-space request.
+        // Preserve scripted attention above, local-player ownership, camera guards,
+        // and ordinary reach below; do not move the rendered camera.
+        if on_foot_gameplay && !cvr_cpp_remote_cam_on() {
+            if let Some(scanner_point) = super::reach::scanner_aim_point() {
+                if turn_toward(t, &scanner_point) {
+                    return;
+                }
+            }
         }
         if reaching {
             if turn_toward(t, &point) {

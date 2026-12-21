@@ -216,6 +216,7 @@ fn entry_channel(name: u64, sniper_nest: bool) -> u32 {
     } else if name == entry_hash(b"camera_hud")
         || name == entry_hash(b"scanner")
         || name == entry_hash(b"scanner_details")
+        || name == entry_hash(b"quickhacks")
     {
         SURVEILLANCE
     } else if sniper_nest && name == entry_hash(b"briefing_sequence_player") {
@@ -267,7 +268,7 @@ fn level_up_place(r: Rect, root_w: f32, root_h: f32) -> Rect {
 }
 /// cvr::hud::NeedsSeparateWindow.
 fn needs_separate_window(name: u64) -> bool {
-    const NAMES: [&[u8]; 15] = [
+    const NAMES: [&[u8]; 16] = [
         b"new_phone",
         b"songbird_holocall",
         b"subtitles",
@@ -281,6 +282,9 @@ fn needs_separate_window(name: u64) -> bool {
         b"q304_imprint_active_indicator",
         b"briefing_sequence_player",
         b"scanner_details",
+        // This exact entry was confirmed as the quickhack controller root in 1.4.1.
+        // Its fullscreen layout is captured through the same engine-owned slot as scanner data.
+        b"quickhacks",
         b"camera_hud",
         b"scanner",
         b"hit marker",
@@ -2057,7 +2061,7 @@ unsafe fn panel_update_untimed(root: Handle, mut loot_visible: bool) -> i32 {
                 let fitted = fit_aspect(rect, tw, th);
                 if fitted.width != rect.width || fitted.height != rect.height {
                     note_fit(name, rect, tw, th);
-                    if name == entry_hash(b"subtitles") {
+                    if name == entry_hash(b"subtitles") || name == entry_hash(b"quickhacks") {
                         rect = fitted;
                     }
                 }

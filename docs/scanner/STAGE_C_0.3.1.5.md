@@ -1,6 +1,6 @@
 # Stage C — 0.3.1.5 scanner source candidate
 
-Status (2026-12-20): SOURCE CANDIDATE ONLY. No Windows compile, Redscript compile, install or runtime validation has occurred. Stage B stock VR was USER_REPORTED working with FreeRunner/InkXL enabled.
+Status (2026-12-20): WINDOWS BUILD GATE PASSED (USER_REPORTED). Redscript compile, installation and runtime validation remain pending. Stage B stock VR was USER_REPORTED working with FreeRunner/InkXL enabled.
 
 - Upstream pin: 6f55ff22e11f22ce450e43591b39360f1de39443 (game 2.51 / VR 0.3.1.5).
 - Build-only compatibility commit: cf0c1f8fa9dcb00cd9bb967e64f8b7c8e4c92d9b (optional CVR_CMAKE_GENERATOR; upstream VS2026 default unchanged).
@@ -29,3 +29,11 @@ Settings defaults preserved (safe opt-in); after install set mode 2, right contr
 2. Inspect manifest and build identities. Confirm the matching stock VR 0.3.1.5 assets are still in the game. Back up only the installed stock VR DLL and any existing files overwritten by the candidate, not the entire game. Use a separate verified install/rollback step; never deploy if build/tests failed. Steam rollback remains a separate 2.5 route.
 3. Stage D tests: desktop startup/scripts/settings before headset, then one batched session covering gaze/controller targeting, stable retention, parallax, quickhacks and layout editing, LB/R3/Y/RT and locomotion, stock menus, ordinary interactions, weapon/perk aim, device cameras, recenter, gaze loss and performance. Keep FreeRunner/InkXL as elected, no other gameplay mods during comparison. Use disposable save; don't overwrite original. If failure, restore stock DLL and remove/restore only candidate additions.
 4. Do not promote or implement RB target lock until functionality is verified.
+
+## Windows build gate — 2026-12-20
+
+USER_REPORTED: the pinned Stage C script completed the stock Release build, candidate eye-gaze unit tests and candidate Release build. All three staged files passed hash checks. Installed stock DLL and loader were unchanged throughout. The stock compiled DLL is a distinct local build (not byte-identical to the released stock binary); no claim of reproducible binaries. Candidate native binary: 46,179,328 bytes, SHA256 `49C421BB4F3AF69BDB94803DA2CDA75BBB75DA36503658229B8EF3947F7BC29A`. This is the specific candidate artifact reported, not independent runtime verification. Local paths, private manifest and logs remain local.
+
+The build gate passed on the user's machine; Redscript/CET live startup and VR regression remain pending. Next, with the game closed and stock installation unchanged, use [Deploy-StageC.ps1](https://github.com/captroper/cyberpunk-EyeTracking/blob/ec2b8654a8acb75f4934371e0cf0555732276586/scripts/scanner/Deploy-StageC.ps1). Supply the exact local build manifest directory (scanner-overlay), game and new backup directory, and SHA256s from the user's build summary. The script verifies all five supplied hashes plus the local staged manifest, backs up only the three pre-existing destination files (or records their original absence), replaces only the scanner overlay files, verifies the result and checks the untouched stock loader. It does not copy or change Steam game files, saves, Vortex, the loader, or global settings. The rollback manifest stays private on disk. Rollback is explicit and verifies the backup/current state before restoring existing originals or removing candidate-only additions. Script reviewed and committed; not yet run on Windows.
+
+Do not restore the entire old mod tree, install a different loader, or turn on other gameplay mods while testing. Begin Stage D by checking normal launch, Redscript compile and CET initialization; only then proceed to headset testing. No installation/launch has been reported yet.

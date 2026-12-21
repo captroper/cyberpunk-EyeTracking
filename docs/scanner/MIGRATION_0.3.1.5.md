@@ -1,6 +1,6 @@
 # Migration plan — 2026-12-18
 
-Status: Stage A started (2026-12-20); selective backup helper published, local execution pending. No executable, game, active source branch, save or mod deployment changed. Current installed baseline remains game 2.5 / port 0.2.8.5 / scanner 1.4.7-cleanup. Fresh recovered build compilation passed; runtime equivalence is pending (BUILD_VALIDATION.md). Proposed target game 2.51 / upstream 0.3.1.5 at **6f55ff22e11f22ce450e43591b39360f1de39443**. Pin and verify before build; do not follow moving main/autoupdate. Target [AGENTS.md](https://github.com/dariulone/cyberpunk-vr-port/blob/0.3.1.5/AGENTS.md) and [CONTRIBUTING.md](https://github.com/dariulone/cyberpunk-vr-port/blob/0.3.1.5/CONTRIBUTING.md) reviewed. Preserve scanner/stable and all archive refs.
+Status: Stage B stock VR user-reported working (2026-12-20); Stage C branch prepared. Historical rollback baseline remains game 2.5 / port 0.2.8.5 / scanner 1.4.7-cleanup. No assistant-performed game deployment. Fresh recovered build compilation passed; runtime equivalence is pending (BUILD_VALIDATION.md). Proposed target game 2.51 / upstream 0.3.1.5 at **6f55ff22e11f22ce450e43591b39360f1de39443**. Pin and verify before build; do not follow moving main/autoupdate. Target [AGENTS.md](https://github.com/dariulone/cyberpunk-vr-port/blob/0.3.1.5/AGENTS.md) and [CONTRIBUTING.md](https://github.com/dariulone/cyberpunk-vr-port/blob/0.3.1.5/CONTRIBUTING.md) reviewed. Preserve scanner/stable and all archive refs.
 
 ## Dependency gate (public release evidence, not local runtime validation)
 
@@ -53,7 +53,7 @@ User request: LB activates scanner; RB toggles the current scanned entity lock u
 
 ## Next actionable step
 
-Stage A authorized. Run the published selective backup/inventory helper locally, confirm the Steam 2_5_old option exists, and review the summary and unexpected mod paths before changing versions. Local backup execution, game update and actual runtime tests remain pending.
+Stage C authorized; stock 0.3.1.5 reported working, migration branch pinned and verified. Ask user to select high reasoning before adapting native code. Capture installed stock DLL/loader hashes, package identity and actual installed versions; validate clean upstream compilation in an isolated checkout, then migrate the reviewed scanner delta. Do not deploy source changes before build and regression gates.
 
 
 ## Stage A evidence — 2026-12-20
@@ -67,3 +67,6 @@ Framework recommendations refreshed against public releases: RED4ext 1.32.3 (fix
 
 ## Stage B testing decision — 2026-12-20
 USER_REPORTED: desktop game launched after framework installation. User elects to enable FreeRunner and its InkXL prerequisite before stock VR validation, to avoid loading a FreeRunner-dependent save without it. Accept this deviation from the framework-only test plan; confirm actual installed FreeRunner/InkXL versions and custom progression state, and do not infer loaded-save compatibility from main-menu success. Keep all other gameplay mods isolated for now. If startup or VR fails, bisect using framework-only profile and use a new/disposable save when FreeRunner is absent. Keep pre-upgrade saves untouched; never overwrite main save in test. Next: stock full 0.3.1.5 package at pinned target, no custom scanner, validate VR with user-selected dependencies; high reasoning at Stage C native port migration. No source or game deployment performed by assistant.
+
+## Stage B completion / Stage C entry — 2026-12-20
+USER_REPORTED: stock VR Port 0.3.1.5 works following installation/testing with user's elected FreeRunner/InkXL setup. No individual VR checks, framework versions, logs, save integrity or performance measurements independently verified; stock package hashes still needed. Proceed to source migration, not feature expansion. VERIFIED_FILE: created and confirmed `scanner/migration-0.3.1.5` at upstream commit `6f55ff22e11f22ce450e43591b39360f1de39443`; scanner/stable and archive refs untouched. Target upstream AGENTS.md, CONTRIBUTING.md and rust/rust-toolchain.toml read; Rust 1.93.0 MSVC remains pinned. Target xtask release.rs hardcodes Visual Studio 18 2026, whereas last confirmed local build used VS17 2022 Community. Before stock compile confirm available VS version; if only 2022, use minimal separately recorded build-tool compatibility adjustment, not runtime patch, as in recovered snapshots. No native feature source edit or compilation yet. User asked to be told when to switch reasoning; recommend high now.

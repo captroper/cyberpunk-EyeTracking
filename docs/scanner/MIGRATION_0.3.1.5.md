@@ -82,3 +82,7 @@ USER_REPORTED: stock 0.3.1.5 Release build, candidate eye-gaze tests and Release
 
 ## Stage D initial user test — 2026-12-20
 USER_REPORTED: migrated candidate launches and eye targeting works; other functionality appears good on initial observation. User noted retention not working when considering the right-bumper feature. RB manual target lock was deliberately excluded from Stage C (backlog above), so this does not establish an automatic retention regression. Confirm automatic gaze retention separately. Preserve this working candidate and selective stock rollback; no promotion or new RB implementation until the distinction is clear. No full regression or save/performance verification claimed.
+
+
+## Stage D automatic retention and RB experiment — 2026-12-20
+USER_REPORTED: initial 0.3.1.5 candidate launches, gaze targeting works, and automatic gaze-angle retention independently works. User authorizes RB manual lock. Preserve this candidate and original stock rollback; full comprehensive regression/performance not established. Separate scanner/rb-lock-0.3.1.5 source candidate d65e4a4c705141caa139113f5202520367b1fa13 adds scanner-scoped physical Steam Frame RB; [implementation and build gate](https://github.com/captroper/cyberpunk-EyeTracking/blob/a2aa8aecb659da6beffbe6a31c0a75cc4f961314/docs/scanner/RB_LOCK_0.3.1.5.md). Lua 5.4 mock tests passed; native Windows build, unit tests and live verification pending. No game deployment and no full-game backup. The working migration source remains unchanged.
